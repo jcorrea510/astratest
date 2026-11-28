@@ -75,9 +75,10 @@ export class CameraRig {
   /** Active over-the-shoulder side (+1 right, -1 left) for corner peeking while aiming. */
   aimSide: 1 | -1 = 1;
   toggleShoulder() { this.aimSide = this.aimSide === 1 ? -1 : 1; }
-  /** On-foot motion fed by the player controller each step: sprint blend 0..1, ground speed, step phase (cycles), airborne. */
-  foot = { sprint: 0, speed: 0, stepPhase: 0, airborne: false, falling: false };
+  /** On-foot motion fed by the player controller each step: sprint blend 0..1, crouch blend 0..1, ground speed, step phase (cycles), airborne. */
+  foot = { sprint: 0, crouch: 0, speed: 0, stepPhase: 0, airborne: false, falling: false };
   private sprintBlend = 0;
+  private crouchBlend = 0;
   private bobAmp = 0;
   private dipY = 0; private dipV = 0;
   private dynDist = 0; private dynYaw = 0; private dynRoll = 0; private swayT = 0;
@@ -155,9 +156,11 @@ export class CameraRig {
     this.dynRoll = damp(this.dynRoll, wantDynRoll, 5.0, dt);
     this.crashPull = damp(this.crashPull, 0, 2.2, dt);
     targetDist += this.dynDist + this.crashPull;
-    // On foot: sprint pulls the camera back a touch, kicks the FOV and adds a subtle step bob; landings dip it.
+    // On foot: sprint pulls the camera back a touch, kicks the FOV and adds a subtle step bob; crouch lowers the camera; landings dip it.
     const onFoot = mode === 'foot', f = this.foot;
     this.sprintBlend = damp(this.sprintBlend, onFoot ? f.sprint : 0, f.sprint > this.sprintBlend ? 3.8 : 4.6, dt);
+    this.crouchBlend = damp(this.crouchBlend, (onFoot || mode === 'aim') ? clamp(f.crouch, 0, 1) : 0, 9, dt);
+    height -= this.crouchBlend * 0.44;
     if (onFoot) { targetDist += this.sprintBlend * 0.42; fovT += this.sprintBlend * 6.5 * ms; }
     this.bobAmp = damp(this.bobAmp, onFoot && !f.airborne ? Math.min(1, Math.max(0, (f.speed - 1) / 6)) : 0, 7, dt);
     this.dipV += (-96 * this.dipY - 14 * this.dipV) * Math.min(dt, 0.05);
@@ -206,7 +209,7 @@ export class CameraRig {
     const d = Math.min(this.clear, this.dist);
     _pos.copy(_origin).addScaledVector(_back, d);
     if (mode === 'foot' || mode === 'aim') {
-      const hx = _pos.x - focus.x, hy = _pos.y - (focus.y + 1.55), hz = _pos.z - focus.z;
+      const hx = _pos.x - focus.x, hy = _pos.y - (focus.y + 1.55 - this.crouchBlend * 0.44), hz = _pos.z - focus.z;
       this.hideBody = playerHiddenAt(Math.hypot(hx, hy, hz), this.hideBody);
     } else this.hideBody = false;
     // shake

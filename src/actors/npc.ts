@@ -170,7 +170,7 @@ export class NpcBrainRunner {
     return !this.env.physics.ray(a.x, a.y, a.z, dx / d, dy / d, dz / d, d + 0.05, groups(0xffff, G_STATIC));
   }
   private eye(c: Character, out: THREE.Vector3) { return out.set(c.pos.x, c.pos.y + EYE * c.human.look.height, c.pos.z); }
-  private chest(c: Character, out: THREE.Vector3) { return out.set(c.pos.x, c.pos.y + 1.2 * c.human.look.height, c.pos.z); }
+  private chest(c: Character, out: THREE.Vector3) { return out.set(c.pos.x, c.pos.y + (c.crouching ? 0.78 : 1.2) * c.human.look.height, c.pos.z); }
   private pointFree(p: THREE.Vector3): boolean {
     let blocked = false;
     this.env.physics.world.intersectionsWithShape({ x: p.x, y: p.y + 0.9, z: p.z }, { x: 0, y: 0, z: 0, w: 1 }, this.ball, () => { blocked = true; return false; }, undefined, groups(0xffff, G_STATIC | G_VEHICLE));
@@ -221,15 +221,17 @@ export class NpcBrainRunner {
       const want = n.role === 'police' ? env.playerHeat() > 0 : n.hostile;
       if (want && p.alive) {
         const d = c.pos.distanceTo(p.pos);
-        const doRay = n.think <= 0 && d < 70 && this.rays > 0;
+        const stealth = !p.inVehicle ? stealthNoticeScale(p.crouching, p.speed) : 1;
+        const sightRange = 70 * stealth, closeRange = 30 * stealth;
+        const doRay = n.think <= 0 && d < sightRange && this.rays > 0;
         if (doRay) this.rays--;
-        const sees = d < 70 && (doRay ? this.hasLOS(this.eye(c, tv), this.chest(p, tv2)) : n.losT > 0);
-        if (doRay || d >= 70) { n.losT = sees ? 1 : 0; } else if (n.think <= 0) deferThink = true; // out of ray budget: retry next tick
+        const sees = d < sightRange && (doRay ? this.hasLOS(this.eye(c, tv), this.chest(p, tv2)) : n.losT > 0);
+        if (doRay || d >= sightRange) { n.losT = sees ? 1 : 0; } else if (n.think <= 0) deferThink = true; // out of ray budget: retry next tick
         if (sees) { n.seenTime = t; n.lastSeen.copy(p.pos); const want2 = n.role === 'police' && !this.lethal() ? 'chase' : 'combat'; if (n.brain !== want2) { n.brain = want2; n.stateT = 0; n.goal = null; } n.target = p; }
         else if (n.brain === 'combat' && t - n.seenTime > 12) { n.brain = 'chase'; }
         if (n.role === 'police' && this.lethal() && n.brain === 'chase') n.brain = 'combat';
         else if (n.role === 'police' && !this.lethal() && n.brain === 'combat') n.brain = 'chase'; // Round 9: the suspect put the gun away
-        if (n.brain !== 'combat' && n.brain !== 'chase' && d < 30) { n.brain = 'chase'; n.target = p; n.lastSeen.copy(p.pos); }
+        if (n.brain !== 'combat' && n.brain !== 'chase' && d < closeRange) { n.brain = 'chase'; n.target = p; n.lastSeen.copy(p.pos); }
       } else if (n.brain === 'combat' || n.brain === 'chase') { n.brain = n.role === 'police' ? 'idle' : 'idle'; n.target = null; }
     }
     // Round 9 (owner: pedestrians should get out of the way of cops): a person in the path of a siren car (or of a car
@@ -928,6 +930,12 @@ export function fleeHeading(away: number, roadAt: (a: number, r: number) => bool
   return null;
 }
 
+/** Notice/sight range multiplier from crouched stealth posture (smaller when still or creeping slowly). Pure (tests). */
+export function stealthNoticeScale(crouching: boolean, speed: number): number {
+  if (!crouching) return 1;
+  return speed < 0.2 ? 0.45 : speed <= 1.6 ? 0.55 : 0.7;
+}
+
 /**
  * Classifies how a calm civilian reacts to the player's proximity, speed, approach angle, gun aim, or fast vehicle pass.
  * Pure helper (used by Population.reactToPlayer and unit tests).
@@ -938,6 +946,7 @@ export function playerProximityReaction(
   approachDot: number,
   aimingAt: boolean,
   inVehicle: boolean,
+  crouching = false,
 ): 'none' | 'glance' | 'yield' | 'startle' | 'shove' | 'surrender' | 'dive' {
   if (aimingAt && dist < 28) return 'surrender';
   if (inVehicle) {
@@ -945,10 +954,11 @@ export function playerProximityReaction(
     if (playerSpeed > 5.5 && dist < 11) return 'glance';
     return 'none';
   }
-  if (dist < 0.85 && playerSpeed > 3.6 && approachDot > 0.45) return 'shove';
-  if (dist < 6.5 && playerSpeed > 4.2 && approachDot > 0.5) return 'startle';
-  if ((dist < 3.6 && playerSpeed > 1.4 && approachDot > 0.35) || dist < 1.55) return 'yield';
-  if (dist < 8.5) return 'glance';
+  const s = stealthNoticeScale(crouching, playerSpeed);
+  if (dist < 0.85 * s && playerSpeed > 3.6 && approachDot > 0.45) return 'shove';
+  if (dist < 6.5 * s && playerSpeed > 4.2 && approachDot > 0.5) return 'startle';
+  if ((dist < 3.6 * s && playerSpeed > 1.4 && approachDot > 0.35) || dist < 1.55 * s) return 'yield';
+  if (dist < 8.5 * s) return 'glance';
   return 'none';
 }
 

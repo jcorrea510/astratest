@@ -93,17 +93,17 @@ export class Population {
         }
       }
       const approach = (dx * pDirX + dz * pDirZ) / d;
-      const react = playerProximityReaction(d, p.speed, approach, aimingAt, false);
+      const react = playerProximityReaction(d, p.speed, approach, aimingAt, false, p.crouching);
       if (react === 'none') continue;
       if (react === 'surrender') {
-        n.lookAtPos.set(p.pos.x, p.pos.y + 1.55, p.pos.z); n.lookAtT = 1.6;
+        n.lookAtPos.set(p.pos.x, p.headY, p.pos.z); n.lookAtT = 1.6;
         // Round 7: frozen with hands up for as long as the gun stays on them (they used to bolt after 2-4 s, before an order could land)
         if (n.brain === 'surrender') n.stateT = Math.min(n.stateT, 0.35);
         else if (n.brain !== 'flee' || d < 6) { n.brain = 'surrender'; n.stateT = 0; n.waitT = 2 + Math.random() * 2.5; }
         continue;
       }
       if (n.brain === 'flee' || n.brain === 'cower' || n.brain === 'surrender' || n.brain === 'fight' || n.brain === 'ordered' || n.brain === 'hostage') continue;
-      n.lookAtPos.set(p.pos.x, p.pos.y + 1.55, p.pos.z);
+      n.lookAtPos.set(p.pos.x, p.headY, p.pos.z);
       if (react === 'glance') {
         n.lookAtT = Math.max(n.lookAtT, 0.85);
         continue;

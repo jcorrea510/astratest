@@ -70,8 +70,9 @@ void RE_Direct_Person( const in IncidentLight directLight, const in vec3 geometr
 export const SKIN_GLSL = /* glsl */ `  // Preserve atlas anatomical detail (pores, creases, natural colour variation) while matching the person's complexion
   vec3 ratio = clamp(tx.rgb / vec3(0.397, 0.153, 0.072), vec3(0.08), vec3(2.8));
   float lr = dot(ratio, vec3(0.3, 0.5, 0.2));
-  lr = ri == 0 ? lr : clamp(lr, 0.45, 1.1);
-  col = uC[0] * (0.28 + 0.80 * lr) * mix(vec3(1.0), ratio / max(lr, 0.06), 0.26);
+  float skHand = ri == 2 ? smoothstep(1.02, 1.08, vCloth) : 0.0;
+  lr = ri == 0 ? lr : clamp(lr, mix(0.45, 0.84, skHand), 1.08);
+  col = uC[0] * (0.28 + 0.80 * lr) * mix(vec3(1.0), ratio / max(lr, 0.06), 0.26 * (1.0 - skHand * 0.85));
   rough = 0.56; flatN = 0.0;
 
   // Warm blood saturation in deeper skin crevices (prevents dead grey shadows)
@@ -127,11 +128,12 @@ export const SKIN_GLSL = /* glsl */ `  // Preserve atlas anatomical detail (pore
     col *= mix(vec3(1.0), vec3(0.82, 0.74, 0.71), jawAo * 0.58);
   }
 
-  // Natural fingernails / nail polish
-  float nlM = ri == 2 ? smoothstep(0.5, 0.85, tx.b / max(tx.r, 0.03)) : 0.0;
-  vec3 nlC = uNeck.w > 0.5 ? uC[10] : uC[0] * vec3(1.12, 0.92, 0.9);
+  // Natural skin-toned fingernails (optional female nail polish when uNeck.w > 0.5)
+  float nlRaw = skHand * smoothstep(0.5, 0.85, tx.b / max(tx.r, 0.03));
+  float nlM = uNeck.w > 0.5 ? nlRaw : nlRaw * 0.5;
+  vec3 nlC = uNeck.w > 0.5 ? uC[10] : uC[0] * vec3(1.05, 0.96, 0.94);
   col = mix(col, nlC, nlM);
-  rough = mix(rough, uNeck.w > 0.5 ? 0.18 : 0.36, nlM);
+  rough = mix(rough, uNeck.w > 0.5 ? 0.18 : 0.40, nlM);
 
   // Scalp hair paint & realistic facial hair (stubble, beard, moustache, goatee)
   if (ri == 0 && vHn.y > -1.5) {

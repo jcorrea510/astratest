@@ -41,6 +41,10 @@ for (const [s, S] of [['l', 'L'], ['r', 'R']]) {
 }
 /** UBC (UE-style) bone name to the rig's DEF- name (unchanged when not part of the rig). */
 export const ubcBoneName = (name: string) => UE_TO_UAL[name] ?? name;
+/** True for hand, finger, and thumb bones (always bare skin, never sleeve/cloth). */
+export function isHandOrFingerBone(name: string): boolean {
+  return /^DEF-(hand|f_|thumb)/.test(name);
+}
 /** Body region of a vertex from its dominant (renamed) bone. */
 export function regionOfBone(name: string): number {
   if (name === 'DEF-head') return R.SKIN;
@@ -64,6 +68,7 @@ export interface BodyBase {
   upper: Map<string, THREE.AnimationClip>;
   lower: Map<string, THREE.AnimationClip>;
   loco: LocoClip[];
+  crouch: LocoClip;
   height: number;
   groundY: number;
   waistT: number;
@@ -208,7 +213,7 @@ function buildBody(gltf: GLTF, sex: Sex, ual: GLTF): BodyBase {
       // the neck below the jaw belongs to the torso param space (collars), but stays skin unless covered
       if (fixed === null && name.startsWith('DEF-neck')) reg = R.TORSO;
       region[i] = reg;
-      cloth[i] = reg === R.SKIN || fixed !== null ? 2 : paramFor(reg, v, leftSide(v));
+      cloth[i] = reg === R.SKIN || fixed !== null ? 2 : (reg === R.ARM && isHandOrFingerBone(name)) ? 1.2 : paramFor(reg, v, leftSide(v));
       const hn = headCoords(head, v);
       hpos[i * 3] = hn.x; hpos[i * 3 + 1] = hn.y; hpos[i * 3 + 2] = hn.z;
       const front = THREE.MathUtils.smoothstep(v.z - spineZ, 0.0, 0.08);
@@ -253,7 +258,8 @@ function buildBody(gltf: GLTF, sex: Sex, ual: GLTF): BodyBase {
     for (let k = 0; k < 3; k++) {
       if (r[k] === chosen) continue;
       v.fromBufferAttribute(fp, t + k);
-      fr.setX(t + k, chosen); fc.setX(t + k, chosen === R.SKIN ? 2 : paramFor(chosen, v, cx > 0));
+      const keepHand = chosen === R.ARM && fc.getX(t + k) > 1.05;
+      fr.setX(t + k, chosen); fc.setX(t + k, chosen === R.SKIN ? 2 : keepHand ? 1.2 : paramFor(chosen, v, cx > 0));
     }
   }
   const geo = mergeGeometries([flat, flatCopy(eyesG), flatCopy(browG)], false)!;
@@ -270,7 +276,9 @@ function buildBody(gltf: GLTF, sex: Sex, ual: GLTF): BodyBase {
     lower.set(c.name, new THREE.AnimationClip(c.name + '_L', c.duration, c.tracks.filter(t => !isUpperTrack(t.name))));
   }
   const loco = ['Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop'].map(n => ({ name: n, duration: clips.get(n)!.duration, speed: measureSpeed(scene, clips.get(n)!) }));
-  return { sex, scene, geo, boneNames, clips, upper, lower, loco, height, groundY, waistT, legTopT, head, J, scalp, skinSrc, extras: new Map(), bodyIdx: bodyG };
+  const crouchClip = clips.get('Crouch_Fwd_Loop')!;
+  const crouch: LocoClip = { name: 'Crouch_Fwd_Loop', duration: crouchClip.duration, speed: measureSpeed(scene, crouchClip) };
+  return { sex, scene, geo, boneNames, clips, upper, lower, loco, crouch, height, groundY, waistT, legTopT, head, J, scalp, skinSrc, extras: new Map(), bodyIdx: bodyG };
 }
 
 /**

@@ -7,7 +7,7 @@ export const PAD_CONTEXTS: PadContext[] = ['foot', 'car', 'heli'];
 export const PAD_CONTEXT_LABEL: Record<PadContext, string> = { foot: 'On foot', car: 'In a vehicle', heli: 'Helicopter' };
 /** Actions the player can move to another button. Sticks, triggers (analog fire / aim / throttle) and menu buttons are fixed. */
 export const PAD_BINDABLE: Record<PadContext, Action[]> = {
-  foot: ['sprint', 'jump', 'reload', 'enter', 'interact', 'wheel', 'orders', 'crouch', 'lookBehind', 'map', 'pause', 'prevWeapon', 'nextWeapon'],
+  foot: ['sprint', 'jump', 'reload', 'enter', 'interact', 'wheel', 'orders', 'crouch', 'roll', 'lookBehind', 'map', 'pause', 'prevWeapon', 'nextWeapon'],
   car: ['aim', 'handbrake', 'camera', 'horn', 'enter', 'reload', 'lookBehind', 'map', 'pause', 'headlights', 'radio', 'lightBar', 'sirenWail'],
   heli: ['handbrake', 'sprint', 'fire', 'reload', 'enter', 'camera', 'lookBehind', 'map', 'pause', 'headlights'],
 };

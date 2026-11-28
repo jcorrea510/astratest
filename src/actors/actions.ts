@@ -150,6 +150,25 @@ export const ACTIONS: Record<string, ActionDef> = {
   talk: { clip: 'Idle_Talking_Loop', layer: 'upper', loop: true, hold: true, fade: 0.25 },
   sit: { clip: 'Sitting_Idle_Loop', layer: 'full', loop: true, hold: true, fade: 0.3 },
   dance: { clip: 'Dance_Loop', layer: 'full', loop: true, hold: true, fade: 0.3 },
+  // --- on-foot momentum: braced plant-and-lean sprint stop and 180-degree running pivot
+  sprint_stop: { layer: 'full', dur: 0.78, fade: 0.10, soft: true, poses: [
+    [0, {}],
+    [0.24, { spine: [-13, -8, 4], chest: [-11, -10, 4], head: [11, 8, -2], armL: [-26, 0, 22], foreL: [-50, 0, 0], armR: [22, 0, -20], foreR: [-36, 0, 0], thighL: [-24, 0, 0], shinL: [18, 0, 0], thighR: [12, 0, 0], shinR: [26, 0, 0] }],
+    [0.72, { spine: [-7, -4, 2], chest: [-6, -5, 2], head: [5, 4, 0], armL: [-12, 0, 12], foreL: [-24, 0, 0], armR: [10, 0, -12], foreR: [-18, 0, 0], thighL: [-12, 0, 0], shinL: [10, 0, 0], thighR: [6, 0, 0], shinR: [14, 0, 0] }],
+    [1, {}],
+  ] },
+  pivot_turn_l: { layer: 'full', dur: 0.38, fade: 0.06, soft: true, poses: [
+    [0, {}],
+    [0.32, { hips: [6, 18, 10], spine: [8, 22, 8], chest: [8, 26, 8], head: [-4, 18, -6], armL: [16, 0, 26], foreL: [-52, 0, 0], armR: [-28, 0, -18], foreR: [-66, 0, 0], thighL: [-20, 0, 0], shinL: [34, 0, 0], thighR: [10, 0, 0], shinR: [24, 0, 0] }],
+    [0.72, { hips: [4, -10, 4], spine: [10, -8, 4], chest: [12, -6, 3], head: [-4, 4, -2], armL: [-18, 0, 14], foreL: [-42, 0, 0], armR: [18, 0, -14], foreR: [-36, 0, 0], thighL: [8, 0, 0], shinL: [18, 0, 0], thighR: [-18, 0, 0], shinR: [20, 0, 0] }],
+    [1, {}],
+  ] },
+  pivot_turn_r: { layer: 'full', dur: 0.38, fade: 0.06, soft: true, poses: [
+    [0, {}],
+    [0.32, { hips: [6, -18, -10], spine: [8, -22, -8], chest: [8, -26, -8], head: [-4, -18, 6], armR: [16, 0, -26], foreR: [-52, 0, 0], armL: [-28, 0, 18], foreL: [-66, 0, 0], thighR: [-20, 0, 0], shinR: [34, 0, 0], thighL: [10, 0, 0], shinL: [24, 0, 0] }],
+    [0.72, { hips: [4, 10, -4], spine: [10, 8, -4], chest: [12, 6, -3], head: [-4, -4, 2], armR: [-18, 0, -14], foreR: [-42, 0, 0], armL: [18, 0, 14], foreL: [-36, 0, 0], thighR: [8, 0, 0], shinR: [18, 0, 0], thighL: [-18, 0, 0], shinL: [20, 0, 0] }],
+    [1, {}],
+  ] },
 };
 
 /** Every UAL clip shipped in public/assets/ual (usable directly as an action name). */

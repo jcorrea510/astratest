@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { Population } from './population';
 import type { Traffic, AiCar } from './traffic';
 import type { Character } from '../actors/character';
-import type { Npc } from '../actors/npc';
+import { stealthNoticeScale, type Npc } from '../actors/npc';
 import type { CityMap } from '../world/citymap';
 import type { GameAudio, LoopVoice } from '../ui/contracts';
 import { signalState, nearestLane } from '../world/citymap';
@@ -196,14 +196,16 @@ export class Police {
   }
   /** Someone who saw (or, for gunfire, heard) the crime, or null. Officers beat civilians because they radio it faster. */
   findWitness(crime: Crime, at: THREE.Vector3): Npc | null {
-    const eye = this.witEye.set(at.x, at.y + 1.3, at.z), head = this.witHead;
+    const p = this.player;
+    const ranges = policeSightRanges(!!p?.crouching, p?.speed ?? 0, !!p?.inVehicle);
+    const eye = this.witEye.set(at.x, at.y + (p?.crouching && !p.inVehicle ? 0.85 : 1.3), at.z), head = this.witHead;
     let best: Npc | null = null, bd = Infinity;
     for (const n of this.pop.npcs) {
       if (!n.alive || (n.role !== 'police' && n.role !== 'civilian') || n.brain === 'dead') continue;
       const car = n.char.inVehicle as { position: THREE.Vector3 } | null;
       const pos = car ? car.position : n.pos;
       const cop = n.role === 'police';
-      const range = cop ? 70 : 38;
+      const range = cop ? ranges.witnessCop : ranges.witnessCiv;
       const d2 = pos.distanceToSquared(at);
       if (d2 > range * range) continue;
       const d = Math.sqrt(d2);
@@ -406,7 +408,9 @@ export class Police {
     if (this.seeT <= 0) {
       this.seeT = 0.25;
       let seen = false, strict = false;
-      this.eyeB.set(pp.x, pp.y + 1.2, pp.z);
+      const ranges = policeSightRanges(player.crouching, player.speed, playerInVehicle);
+      const maxD2 = Math.max(ranges.carRay, ranges.foot) ** 2;
+      this.eyeB.set(pp.x, pp.y + (player.crouching && !playerInVehicle ? 0.78 : 1.2), pp.z);
       const watchers = this.watchersBuf; watchers.length = 0;
       const sighted = this.sightedBuf; sighted.length = 0;
       for (const n of this.pop.npcs) {
@@ -415,13 +419,13 @@ export class Police {
         const car = n.char.inVehicle as { position: THREE.Vector3 } | null;
         const at = car ? car.position : n.pos;
         const d2 = at.distanceToSquared(pp);
-        if (d2 > 8100) continue;
+        if (d2 > maxD2) continue;
         const d = Math.sqrt(d2);
         let sees = false;
-        if (car ? d < 55 : d < 65 && n.losT > 0) sees = true;
+        if (car ? d < ranges.car : d < ranges.foot && n.losT > 0) sees = true;
         let ls = false;
-        if (d < 8) ls = true;
-        else if (d < (car ? 90 : 65)) { this.eyeA.set(at.x, at.y + (car ? 1.4 : 1.6), at.z); ls = this.pop.runner.hasLOS(this.eyeA, this.eyeB); }
+        if (d < ranges.close) ls = true;
+        else if (d < (car ? ranges.carRay : ranges.foot)) { this.eyeA.set(at.x, at.y + (car ? 1.4 : 1.6), at.z); ls = this.pop.runner.hasLOS(this.eyeA, this.eyeB); }
         if (ls) { sees = true; strict = true; if (!car && n.brain !== 'scripted' && n.brain !== 'dead' && n.brain !== 'inside') sighted.push(n); if (car) { const ac = this.traffic.carOf(car as never); if (ac && !watchers.includes(ac)) watchers.push(ac); } }
         if (sees) seen = true;
       }
@@ -444,7 +448,10 @@ export class Police {
       this.onScan(strict, watchers, pvAny, pp);
       // pulling a gun on an officer: he fires at once. And while wanted, any officer on foot with a clear view is in the fight, never standing by.
       if (this.armedThreat && !pvAny && sighted.length) this.brandish(sighted.filter(n => n.pos.distanceToSquared(pp) < 45 * 45), pp);
-      else if (st.heat > 0 && !this.dispatch.arrest) for (const n of sighted) if ((n.brain === 'idle' || n.brain === 'wander' || n.brain === 'flee') && n.pos.distanceToSquared(pp) < 60 * 60) this.engage(n);
+      else if (st.heat > 0 && !this.dispatch.arrest) {
+        const eng2 = ranges.engage * ranges.engage;
+        for (const n of sighted) if ((n.brain === 'idle' || n.brain === 'wander' || n.brain === 'flee') && n.pos.distanceToSquared(pp) < eng2) this.engage(n);
+      }
     }
     const seen = this.seenNow;
     this.updateBails(dt);
@@ -562,4 +569,18 @@ export function policeSeesArmed(alive: boolean, gunOut: boolean, inHeli: boolean
 export function copsMayShoot(heat: number, violent: boolean, playerArmed: boolean): boolean {
   if (heat >= 5) return true;
   return playerArmed && (heat >= 3 || (heat === 2 && violent));
+}
+
+/** Police visual/proximity detection ranges (m) accounting for crouched stealth on foot. Pure (tests). */
+export function policeSightRanges(crouching: boolean, speed: number, inVehicle: boolean): { foot: number; car: number; carRay: number; close: number; witnessCop: number; witnessCiv: number; engage: number } {
+  const s = inVehicle ? 1 : stealthNoticeScale(crouching, speed);
+  return {
+    foot: 65 * s,
+    car: 55 * s,
+    carRay: 90 * s,
+    close: 8 * s,
+    witnessCop: 70 * s,
+    witnessCiv: 38 * s,
+    engage: 60 * s,
+  };
 }

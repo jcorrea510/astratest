@@ -470,7 +470,7 @@ export class UI implements GameUI {
       `Open the city map with [${this.keyFor('map')}] and click anywhere to drop a waypoint.`,
       `Change the station with [${this.keyFor('radio')}]. Every district has its own sound.`,
       'Armor soaks up damage before your health does. Stores sell it by the vest.',
-      `[${this.keyFor('crouch')}] dodge-rolls out of trouble on foot.`,
+      `Press [${this.keyFor('crouch')}] to crouch and sneak quietly; [${this.keyFor('roll')}] (or Jump while aiming) dodge-rolls.`,
       'The Glow Garage on 5th St resprays your ride and cools off the police.',
       'Sunset postcards are hidden all over Port Meridian. Each one pays out.',
       'The pause menu has the Free Roam tools: spawn any car, set the clock or the heat level, or travel across the city.',

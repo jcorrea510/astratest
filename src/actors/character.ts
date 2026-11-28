@@ -11,7 +11,11 @@ let sweepIds = 0;
 export type Team = 'player' | 'civilian' | 'gang' | 'police';
 /** Melee move kinds: the fist combo (jab, cross, hook) and weapon swings. */
 export type MeleeKind = 'jab' | 'cross' | 'hook' | 'stab' | 'swing';
-const CAP_HALF = 0.55, CAP_R = 0.32, CENTER = CAP_HALF + CAP_R;
+export const CAP_HALF = 0.55;
+export const CAP_HALF_CROUCH = 0.28;
+export const CAP_R = 0.32;
+export const CAP_CENTER = CAP_HALF + CAP_R;
+export const CAP_CENTER_CROUCH = CAP_HALF_CROUCH + CAP_R;
 const MELEE_ACTION: Record<MeleeKind, string> = { jab: 'punch_jab', cross: 'punch_cross', hook: 'punch_hook', stab: 'stab', swing: 'swing_bat' };
 /** How hard each blow hits for reactions: < 0.5 flinch, < 1 stagger, >= 1 knockdown. */
 export const MELEE_POWER: Record<MeleeKind, number> = { jab: 0.35, cross: 0.65, hook: 1.05, stab: 0.5, swing: 1.2 };
@@ -42,6 +46,7 @@ export class Character {
   yaw = 0;
   grounded = true;
   swimming = false;
+  crouching = false;
   health = 100; maxHealth = 100; armor = 0;
   alive = true;
   deadTime = 0;
@@ -84,7 +89,7 @@ export class Character {
   constructor(public physics: Physics, tpl: HumanTemplate, look: Look, public team: Team, x: number, z: number, y = 0.2) {
     this.human = new Human(tpl, look);
     this.pos.set(x, y, z);
-    this.body = physics.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(x, y + CENTER, z));
+    this.body = physics.world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(x, y + CAP_CENTER, z));
     this.collider = physics.world.createCollider(RAPIER.ColliderDesc.capsule(CAP_HALF, CAP_R).setCollisionGroups(groups(G_CHAR, G_STATIC | G_CHAR)), this.body);
     physics.tag(this.collider, { kind: 'character', ref: this });
     this.controller = physics.world.createCharacterController(0.02);
@@ -94,6 +99,27 @@ export class Character {
     this.controller.setMinSlopeSlideAngle(55 * Math.PI / 180);
     this.controller.setApplyImpulsesToDynamicBodies(false);
     this.human.root.position.copy(this.pos);
+  }
+  get capHalf() { return this.crouching ? CAP_HALF_CROUCH : CAP_HALF; }
+  get capCenter() { return this.crouching ? CAP_CENTER_CROUCH : CAP_CENTER; }
+  /** True when there is clear overhead space to expand from crouched back to standing height. */
+  canStandUp(): boolean {
+    if (!this.crouching || !this.physicsEnabled || this.disposed) return true;
+    return !this.physics.overlapsCapsule(this.pos.x, this.pos.y + CAP_CENTER + 0.04, this.pos.z, CAP_HALF, CAP_R - 0.06, groups(0xffff, G_STATIC | G_VEHICLE), this.body);
+  }
+  /** Switches between crouched (lower capsule) and standing posture; refuses to stand under low ceilings unless forced. */
+  setCrouching(want: boolean, force = false): boolean {
+    if (want === this.crouching) return this.crouching;
+    if (!want && !force && !this.canStandUp()) return true;
+    this.crouching = want;
+    if (!this.disposed) {
+      this.collider.setHalfHeight(this.capHalf);
+      const t = { x: this.pos.x, y: this.pos.y + this.capCenter, z: this.pos.z };
+      this.body.setTranslation(t, true);
+      this.body.setNextKinematicTranslation(t);
+    }
+    this.restSweeps = 0;
+    return this.crouching;
   }
   get isPlayer() { return this.team === 'player'; }
   /** True when the body is deep enough in water to swim. */
@@ -198,7 +224,7 @@ export class Character {
         const ux = delta.x / want, uz = delta.z / want, fx = this.pos.x + ux * (CAP_R + 0.1), fz = this.pos.z + uz * (CAP_R + 0.1);
         const g = this.groundBelow(fx, this.pos.y + 0.45, fz, 0.6), rise = g === null ? 0 : g - this.pos.y;
         // (rise ~0 too: feet level with the kerb top, the capsule just grazes its corner and stalls)
-        if (g !== null && rise > -0.01 && rise < 0.4 && !this.physics.overlapsCapsule(fx, g + CENTER + 0.04, fz, CAP_HALF, CAP_R - 0.04, groups(0xffff, G_STATIC | G_VEHICLE | G_CHAR), this.body)) {
+        if (g !== null && rise > -0.01 && rise < 0.4 && !this.physics.overlapsCapsule(fx, g + this.capCenter + 0.04, fz, this.capHalf, CAP_R - 0.04, groups(0xffff, G_STATIC | G_VEHICLE | G_CHAR), this.body)) {
           m.y = Math.max(0, rise) + 0.03; m.x = ux * Math.max(want, 0.03); m.z = uz * Math.max(want, 0.03); grounded = true; this.kerbSteps++;
         }
       }
@@ -213,13 +239,13 @@ export class Character {
     this.pos.x += m.x; this.pos.y += m.y; this.pos.z += m.z;
     // horizontal velocity follows actual movement so blocked characters do not run on the spot
     if (dt > 0) { const ax = m.x / dt, az = m.z / dt; if (Math.hypot(ax, az) < Math.hypot(this.vel.x, this.vel.z) - 0.5) { this.vel.x = damp(this.vel.x, ax, 20, dt); this.vel.z = damp(this.vel.z, az, 20, dt); } }
-    this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.pos.y + CENTER, z: this.pos.z });
+    this.body.setNextKinematicTranslation({ x: this.pos.x, y: this.pos.y + this.capCenter, z: this.pos.z });
   }
   /** Position of another character whose capsule currently overlaps ours, or null. */
   private overlappingCharacter(): { x: number; z: number } | null {
     const w = this.physics.world, c = this.body.translation();
     let found: { x: number; z: number } | null = null;
-    w.intersectionsWithShape({ x: c.x, y: c.y, z: c.z }, { x: 0, y: 0, z: 0, w: 1 }, new RAPIER.Capsule(CAP_HALF, CAP_R), (o) => {
+    w.intersectionsWithShape({ x: c.x, y: c.y, z: c.z }, { x: 0, y: 0, z: 0, w: 1 }, new RAPIER.Capsule(this.capHalf, CAP_R), (o) => {
       if (o.handle === this.collider.handle) return true;
       const t = o.translation(); found = { x: t.x, z: t.z }; return false;
     }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups(0xffff, G_CHAR), undefined, this.body);
@@ -232,6 +258,7 @@ export class Character {
   }
   /** R6-X: hands the skeleton to a physics ragdoll (called by RagdollSystem.launch). */
   beginRagdoll(r: Ragdoll) {
+    this.setCrouching(false, true);
     this.ragdoll = r; const h = this.human;
     h.stopAction(); h.setState('loco'); h.setUpperMode('none'); h.setSpeed(0);
     this.physicsEnabled = false; this.collider.setEnabled(false);
@@ -249,7 +276,7 @@ export class Character {
   place(x: number, y: number, z: number, yaw?: number) {
     if (this.disposed) return; // a freed Rapier body traps on any call (an arrest scene outliving its officer)
     this.pos.set(x, y, z); this.vel.set(0, 0, 0); this.stepOffset = 0; this.restSweeps = 0;
-    this.body.setTranslation({ x, y: y + CENTER, z }, true); this.body.setNextKinematicTranslation({ x, y: y + CENTER, z });
+    this.body.setTranslation({ x, y: y + this.capCenter, z }, true); this.body.setNextKinematicTranslation({ x, y: y + this.capCenter, z });
     if (yaw !== undefined) this.yaw = yaw;
     this.human.root.position.copy(this.pos); this.human.root.rotation.y = this.yaw;
   }
@@ -257,7 +284,7 @@ export class Character {
   setPosition(x: number, y: number, z: number) {
     if (this.disposed) return;
     this.pos.set(x, y, z); this.restSweeps = 0;
-    this.body.setNextKinematicTranslation({ x, y: y + CENTER, z });
+    this.body.setNextKinematicTranslation({ x, y: y + this.capCenter, z });
   }
   /**
    * Looks for a ledge the character can climb in direction (dx, dz): an obstacle face within `reach` metres of the
@@ -286,8 +313,8 @@ export class Character {
     if (rise < minRise || rise > maxRise) { this.ledgeWhy = `rise ${rise.toFixed(2)}`; return null; }
     // 3) room to stand on top, and room to rise in place before stepping over
     const cflt = groups(0xffff, G_STATIC | G_VEHICLE | G_CHAR);
-    if (this.physics.overlapsCapsule(tx, topY + CENTER + 0.04, tz, CAP_HALF, CAP_R - 0.02, cflt, this.body)) { this.ledgeWhy = 'blocked top'; return null; }
-    if (this.physics.overlapsCapsule(this.pos.x, topY + CENTER + 0.04, this.pos.z, CAP_HALF, CAP_R - 0.06, cflt, this.body)) { this.ledgeWhy = 'blocked rise'; return null; }
+    if (this.physics.overlapsCapsule(tx, topY + CAP_CENTER + 0.04, tz, CAP_HALF, CAP_R - 0.02, cflt, this.body)) { this.ledgeWhy = 'blocked top'; return null; }
+    if (this.physics.overlapsCapsule(this.pos.x, topY + CAP_CENTER + 0.04, this.pos.z, CAP_HALF, CAP_R - 0.06, cflt, this.body)) { this.ledgeWhy = 'blocked rise'; return null; }
     this.ledgeWhy = 'ok';
     return { x: tx, y: topY, z: tz, rise };
   }
@@ -314,6 +341,7 @@ export class Character {
   }
   kill() {
     if (!this.alive) return;
+    this.setCrouching(false, true);
     if (this.ragdoll) { this.alive = false; this.deadTime = 0; this.downT = 0; this.ragdoll.o.getUp = false; this.human.setUpperMode('none'); return; } // already limp: the physics body carries on
     this.alive = false; this.deadTime = 0; this.downT = 0;
     const f = this.lastDamageFrom, hit = this.lastHit, h = this.human;
@@ -397,6 +425,7 @@ export class Character {
   /** corpse jolt: seconds left and the slide it adds */
   joltT = 0; private joltX = 0; private joltZ = 0;
   revive(health = 100) {
+    this.setCrouching(false, true);
     this.alive = true; this.health = health; this.downT = 0; this.human.setState('loco'); this.human.stopAction(); this.deathStyle = ''; this.lastHit = null;
     this.collider.setCollisionGroups(groups(G_CHAR, G_STATIC | G_CHAR));
   }
@@ -482,7 +511,7 @@ export class Character {
     }
   }
   /** Head height above ground in metres. */
-  get headY() { return this.pos.y + 1.6 * this.human.look.height; }
+  get headY() { return this.pos.y + (this.crouching ? 1.12 : 1.6) * this.human.look.height; }
   private disposed = false;
   dispose() {
     if (this.disposed) return; this.disposed = true;

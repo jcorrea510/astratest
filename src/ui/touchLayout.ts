@@ -36,7 +36,7 @@ export const LAYOUTS: Record<TouchContext, TouchButton[]> = {
     B('enter', 'enter', 'CAR', 'car', 66, 254, 40),
     B('interact', 'interact', 'USE', 'use', 66, 262, 128),
     B('reload', 'reload', 'RELOAD', 'reload', 58, 34, 256),
-    B('crouch', 'crouch', 'ROLL', 'roll', 58, 232, 214),
+    B('crouch', 'crouch', 'SNEAK', 'crouch', 58, 232, 214),
     B('wheel', 'wheel', 'ARMS', 'wheel', 58, 112, 288, { wheel: true }),
   ],
   car: [

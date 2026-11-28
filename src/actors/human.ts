@@ -111,6 +111,30 @@ const LOCO = ['Idle_Loop', 'Walk_Loop', 'Jog_Fwd_Loop', 'Sprint_Loop'];
 const DEG = Math.PI / 180;
 const _e = new THREE.Euler(), _r = new THREE.Quaternion(), _p = new THREE.Quaternion(), _t = new THREE.Quaternion();
 const _chain: THREE.Object3D[] = [];
+const _vArm = new THREE.Vector3(), _qArm = new THREE.Quaternion(), _zAxis = new THREE.Vector3(0, 0, 1), _xAxis = new THREE.Vector3(1, 0, 0);
+const _fpFL = new THREE.Vector3(), _fpFR = new THREE.Vector3(), _fpTL = new THREE.Vector3(), _fpTR = new THREE.Vector3();
+const _fpHL = new THREE.Vector3(), _fpHR = new THREE.Vector3(), _fpKL = new THREE.Vector3(), _fpKR = new THREE.Vector3();
+
+/** Blend weight (0..1) for bringing idle arms naturally alongside the torso (8-12 deg) when standing still. Pure (tests). */
+export function idleArmAdduction(speed: number, active: boolean): number {
+  if (!active) return 0;
+  if (speed <= 0.15) return 1;
+  if (speed >= 0.85) return 0;
+  const t = (speed - 0.15) / 0.7;
+  return 1 - t * t * (3 - 2 * t);
+}
+
+const FINGER_CASCADE: Record<string, number> = { index: 0.72, middle: 0.88, ring: 1.04, pinky: 1.18 };
+const FINGER_JOINT_RAD: Record<string, number> = { '1': 0.24, '2': 0.34, '3': 0.18 };
+const THUMB_JOINT_RAD: Record<string, number> = { '1': 0.12, '2': 0.18, '3': 0.10 };
+/** Natural resting loose-hand local-Z curl (rad) for a finger/thumb bone (0 for leaf/other bones). Pure (tests). */
+export function naturalFingerCurl(boneName: string): number {
+  const fm = /^DEF-f_(index|middle|ring|pinky)0([123])([LR])$/.exec(boneName);
+  if (fm) return (fm[3] === 'R' ? 1 : -1) * FINGER_CASCADE[fm[1]] * FINGER_JOINT_RAD[fm[2]];
+  const tm = /^DEF-thumb0([123])([LR])$/.exec(boneName);
+  if (tm) return (tm[2] === 'R' ? 1 : -1) * THUMB_JOINT_RAD[tm[1]];
+  return 0;
+}
 
 /** One animated person. */
 /** wrist-to-palm-centre distance along the hand bone (m, before bone scale) */
@@ -182,8 +206,18 @@ export class Human {
   private deathRate = 1;
   /** Clip held while dead (Death01 unless a death style picked another base) and the lock that stops stray actions standing a corpse up. */
   private deathClip = 'Death01'; private deathLock = false;
-  private fingers: { bone: THREE.Object3D; rest: THREE.Quaternion }[] = [];
+  private fingers: { bone: THREE.Object3D; rest: THREE.Quaternion; relaxed: THREE.Quaternion }[] = [];
   private relax = 1;
+  private idleArmBlend = 1;
+  /** World-space stance foot-plant IK lock (enabled for the player so planted feet never slide). */
+  footLock = false;
+  footPlantHint: 'auto' | 'none' | 'L' | 'R' = 'auto';
+  private toeL: THREE.Object3D | null = null;
+  private toeR: THREE.Object3D | null = null;
+  private plantL = { locked: false, pos: new THREE.Vector3(), w: 0 };
+  private plantR = { locked: false, pos: new THREE.Vector3(), w: 0 };
+  /** True while the given foot is currently pinned in stance by footLock. */
+  isFootPlanted(side: 'L' | 'R'): boolean { return side === 'L' ? this.plantL.locked : this.plantR.locked; }
   /** Organic life & gaze targets (rad, relative to body forward; driven by NPC brain or player). */
   private lifePhase = Math.random() * Math.PI * 2;
   lookYaw = 0;
@@ -236,9 +270,19 @@ export class Human {
     this.head = this.model.getObjectByName('DEF-head')!;
     this.spine = this.model.getObjectByName('DEF-spine003')!;
     for (const k of BONE_ORDER) { const b = this.model.getObjectByName(BONE_OF[k]); if (b) this.bones.set(k, b); }
-    this.model.traverse(o => { if (/^DEF-(f_|thumb)/.test(o.name)) this.fingers.push({ bone: o, rest: o.quaternion.clone() }); });
+    this.toeL = this.model.getObjectByName('DEF-toeL') ?? null;
+    this.toeR = this.model.getObjectByName('DEF-toeR') ?? null;
+    this.model.traverse(o => {
+      if (/^DEF-(f_|thumb)/.test(o.name)) {
+        const rest = o.quaternion.clone();
+        const ang = naturalFingerCurl(o.name);
+        const relaxed = ang !== 0 ? rest.clone().multiply(_gq.setFromAxisAngle(_gz, ang)) : rest.clone();
+        this.fingers.push({ bone: o, rest, relaxed });
+      }
+    });
     this.mixer = new THREE.AnimationMixer(this.model);
     for (const n of LOCO) { const l = this.slot(this.lower, n), u = this.slot(this.upper, n); l.action.timeScale = 0; u.action.timeScale = 0; }
+    { const cl = this.slot(this.lower, 'Crouch_Fwd_Loop'), cu = this.slot(this.upper, 'Crouch_Fwd_Loop'); cl.action.timeScale = 0; cu.action.timeScale = 0; }
     this.lower.get('Idle_Loop')!.weight = 1; this.upper.get('Idle_Loop')!.weight = 1;
     this.phase = Math.random();
     this.update(0);
@@ -405,8 +449,12 @@ export class Human {
     const turning = this.state === 'loco' && v < 0.5 ? THREE.MathUtils.clamp((Math.abs(this.turnRate) - 0.7) * 0.25, 0, 0.6) : 0;
     if (turning > 0) { w[1] = Math.max(w[1], turning); w[0] = Math.max(0, 1 - w[1] - w[2] - w[3]); }
     const movingW = w[1] + w[2] + w[3];
+    const crouchSp = Math.max(0.4, base.crouch.speed * sc), crouchDur = base.crouch.duration;
     if (this.state === 'jump') this.phase = (this.phase + dt * 0.35) % 1; // a held stride while airborne
-    else if (movingW > 0.001) {
+    else if (this.state === 'crouch') {
+      if (v > 0.08) this.phase = (this.phase + (Math.max(v, 0.35) * dt) / (crouchSp * crouchDur)) % 1;
+      else this.phase = (this.phase + dt / 4) % 1;
+    } else if (movingW > 0.001) {
       const stride = (w[1] * walk * loco[0].duration + w[2] * jog * loco[1].duration + w[3] * sprint * loco[2].duration) / movingW;
       const travel = Math.max(v, 0.4) + Math.abs(this.turnRate) * 0.25 * turning * 4;
       this.phase = (this.phase + (travel * dt) / stride) % 1;
@@ -415,6 +463,11 @@ export class Human {
       const n = LOCO[i], dur = i === 0 ? base.clips.get(n)!.duration : loco[i - 1].duration;
       const time = i === 0 ? (this.stateTime % dur) : this.phase * dur;
       this.lower.get(n)!.action.time = time; this.upper.get(n)!.action.time = time;
+    }
+    {
+      const cTime = this.phase * crouchDur;
+      this.lower.get('Crouch_Fwd_Loop')!.action.time = cTime;
+      this.upper.get('Crouch_Fwd_Loop')!.action.time = cTime;
     }
     for (const s of this.lower.values()) s.target = 0;
     for (const s of this.upper.values()) s.target = 0;
@@ -432,7 +485,13 @@ export class Human {
       case 'drive': this.addLower('Driving_Loop'); this.addUpper('Driving_Loop'); fullOverride = true; break;
       case 'swim': { const f = Math.min(1, v / 1.5); this.addLower('Swim_Idle_Loop', 1 - f); this.addLower('Swim_Fwd_Loop', f); this.addUpper('Swim_Idle_Loop', 1 - f); this.addUpper('Swim_Fwd_Loop', f); fullOverride = true; break; }
       case 'sit': this.addLower('Sitting_Idle_Loop'); this.addUpper('Sitting_Idle_Loop'); break;
-      case 'crouch': case 'cower': this.addLower('Crouch_Idle_Loop'); this.addUpper('Crouch_Idle_Loop'); break;
+      case 'crouch': {
+        const cf = v < 0.08 ? 0 : THREE.MathUtils.clamp(v / crouchSp, 0, 1);
+        if (cf < 0.999) { this.addLower('Crouch_Idle_Loop', 1 - cf); this.addUpper('Crouch_Idle_Loop', 1 - cf); }
+        if (cf > 0.001) { this.addLower('Crouch_Fwd_Loop', cf); this.addUpper('Crouch_Fwd_Loop', cf); }
+        break;
+      }
+      case 'cower': this.addLower('Crouch_Idle_Loop'); this.addUpper('Crouch_Idle_Loop'); break;
       case 'talk': this.addLower('Idle_Loop'); this.addUpper('Idle_Talking_Loop'); break;
       case 'dance': this.addLower('Dance_Loop'); this.addUpper('Dance_Loop'); fullOverride = true; break;
       case 'dead': fullOverride = true; break;
@@ -479,10 +538,10 @@ export class Human {
     if (a && a.hold && a.clip && !a.def.reverse) this.holdClip(a.clip, dt);
     if (this.state === 'dead') this.holdClip(this.deathClip, dt);
     this.mixer.update(dt);
-    // Relaxed hands (the library's idle/locomotion clips clench fists) unless holding, aiming or fighting.
-    const wantRelax = this.upperMode === 'loco' && this.state !== 'drive' && !(a && /punch|Punch|smash|pull/.test(a.name)) ? 0.7 : 0;
+    // Natural loose hands (the library's idle/locomotion clips clench fists) unless holding, aiming or fighting.
+    const wantRelax = this.upperMode === 'loco' && this.state !== 'drive' && !(a && /punch|Punch|smash|pull/.test(a.name)) ? 1 : 0;
     this.relax += (wantRelax - this.relax) * (dt === 0 ? 1 : 1 - Math.exp(-dt * 10));
-    if (this.relax > 0.01) for (const f of this.fingers) f.bone.quaternion.slerp(f.rest, this.relax);
+    if (this.relax > 0.01) for (const f of this.fingers) f.bone.quaternion.slerp(f.relaxed, this.relax);
     // Procedural pose layer (after the mixer, so it never accumulates).
     if (a && a.def.poses && actK > 0.001) {
       const u = Number.isFinite(a.dur) ? Math.min(1, a.t / a.dur) : (a.loop ? (a.t / a.cycle) % 1 : Math.min(1, a.t / a.cycle));
@@ -518,6 +577,10 @@ export class Human {
         lp.armL[0] = 0; lp.armL[1] = 0; lp.armL[2] = 0;
       }
       this.applyPose(lp, 1);
+      // Natural standing posture: bring idle upper arms smoothly within 8-12 deg of the torso across all body types.
+      const wantIdleArm = idleArmAdduction(v, this.state === 'loco' && this.upperMode === 'loco' && !a && this.reach.w <= 0.001);
+      this.idleArmBlend += (wantIdleArm - this.idleArmBlend) * (dt === 0 ? 1 : 1 - Math.exp(-dt * 9));
+      if (this.idleArmBlend > 0.005) this.adductIdleArms(this.idleArmBlend);
     }
     if (this.reach.w > 0.001) {
       this.root.updateMatrixWorld(true);
@@ -525,6 +588,99 @@ export class Human {
       if (this.reach.R) this.solveArm('R', this.reach.R, this.reach.w);
     }
     if (this.state === 'drive') this.plantSeatedFeet();
+    else if (this.footLock) this.updateFootPlant(dt);
+  }
+  /** Zero-allocation idle arm adduction: places hanging upper arms at ~9.5-10.8 deg from torso vertical for every build. */
+  private adductIdleArms(w: number) {
+    const sx = this.model.scale.x || 1, sy = this.model.scale.y || 1, sz = this.model.scale.z || 1;
+    const targetLat = (9.2 + THREE.MathUtils.clamp(this.look.weight, 0, 1) * 1.4) * DEG;
+    const targetFwd = 2.0 * DEG;
+    for (let si = 0; si < 2; si++) {
+      const sideSign = si === 0 ? 1 : -1;
+      const arm = this.bones.get(si === 0 ? 'armL' : 'armR');
+      const fore = this.bones.get(si === 0 ? 'foreL' : 'foreR');
+      const hand = this.bones.get(si === 0 ? 'handL' : 'handR');
+      if (!arm || !fore) continue;
+      _chain.length = 0; let o = arm.parent; while (o && o !== this.model) { _chain.push(o); o = o.parent; }
+      _p.identity(); for (let i = _chain.length - 1; i >= 0; i--) _p.multiply(_chain[i].quaternion);
+      _qArm.copy(_p).multiply(arm.quaternion);
+      _vArm.copy(fore.position).applyQuaternion(_qArm);
+      _vArm.set(_vArm.x * sx, _vArm.y * sy, _vArm.z * sz).normalize();
+      const latAngle = Math.atan2(sideSign * _vArm.x, Math.max(0.05, -_vArm.y));
+      const fwdAngle = Math.atan2(_vArm.z, Math.max(0.05, -_vArm.y));
+      const dz = -sideSign * (latAngle - targetLat) * w;
+      const dx = Math.abs(fwdAngle) > 4.5 * DEG ? (fwdAngle - Math.sign(fwdAngle) * targetFwd) * 0.65 * w : 0;
+      _r.setFromAxisAngle(_zAxis, dz);
+      if (Math.abs(dx) > 1e-4) { _t.setFromAxisAngle(_xAxis, dx); _r.premultiply(_t); }
+      _t.copy(_p).invert().multiply(_r).multiply(_p);
+      arm.quaternion.premultiply(_t);
+      if (hand) {
+        _qArm.copy(_p).multiply(arm.quaternion);
+        _p.copy(_qArm);
+        _qArm.multiply(fore.quaternion);
+        _vArm.copy(hand.position).applyQuaternion(_qArm);
+        _vArm.set(_vArm.x * sx, _vArm.y * sy, _vArm.z * sz).normalize();
+        const foreLat = Math.atan2(sideSign * _vArm.x, Math.max(0.05, -_vArm.y));
+        if (foreLat > 8 * DEG) {
+          _r.setFromAxisAngle(_zAxis, -sideSign * (foreLat - 6 * DEG) * 0.55 * w);
+          _t.copy(_p).invert().multiply(_r).multiply(_p);
+          fore.quaternion.premultiply(_t);
+        }
+      }
+    }
+  }
+  /** Zero-allocation world-space stance foot pinning so planted feet stay < 0.1 m/s on starts, strides, stops and pivots. */
+  private updateFootPlant(dt: number) {
+    const active = (this.state === 'loco' || this.state === 'crouch')
+      && (!this.act || this.act.soft || this.act.layer === 'upper')
+      && this.footPlantHint !== 'none';
+    if (!active) {
+      this.plantL.locked = false; this.plantR.locked = false;
+      this.plantL.w = 0; this.plantR.w = 0;
+      return;
+    }
+    const tL = this.bones.get('thighL'), kL = this.bones.get('shinL'), fL = this.bones.get('footL');
+    const tR = this.bones.get('thighR'), kR = this.bones.get('shinR'), fR = this.bones.get('footR');
+    if (!tL || !kL || !fL || !tR || !kR || !fR) return;
+    this.root.updateMatrixWorld(true);
+    _fpHL.setFromMatrixPosition(tL.matrixWorld); _fpKL.setFromMatrixPosition(kL.matrixWorld); _fpFL.setFromMatrixPosition(fL.matrixWorld);
+    _fpHR.setFromMatrixPosition(tR.matrixWorld); _fpKR.setFromMatrixPosition(kR.matrixWorld); _fpFR.setFromMatrixPosition(fR.matrixWorld);
+    if (this.toeL) _fpTL.setFromMatrixPosition(this.toeL.matrixWorld); else _fpTL.copy(_fpFL);
+    if (this.toeR) _fpTR.setFromMatrixPosition(this.toeR.matrixWorld); else _fpTR.copy(_fpFR);
+    const rootY = this.root.position.y;
+    const hL = Math.min(_fpFL.y, _fpTL.y) - rootY;
+    const hR = Math.min(_fpFR.y, _fpTR.y) - rootY;
+    const minH = Math.min(hL, hR);
+    const floorBand = 0.085 * this.scale;
+    let wantL = false, wantR = false;
+    if (this.speed < 0.16 && Math.abs(this.turnRate) < 0.7) { wantL = true; wantR = true; }
+    else if (this.footPlantHint === 'L') { wantL = true; }
+    else if (this.footPlantHint === 'R') { wantR = true; }
+    else {
+      wantL = hL < floorBand && hL <= minH + 0.028;
+      wantR = hR < floorBand && hR <= minH + 0.028;
+    }
+    this.stepFootLock(tL, kL, fL, _fpHL, _fpKL, _fpFL, wantL, this.plantL, dt);
+    this.stepFootLock(tR, kR, fR, _fpHR, _fpKR, _fpFR, wantR, this.plantR, dt);
+  }
+  private stepFootLock(
+    T: THREE.Object3D, K: THREE.Object3D, F: THREE.Object3D,
+    hipPos: THREE.Vector3, kneePos: THREE.Vector3, footPos: THREE.Vector3,
+    want: boolean, plant: { locked: boolean; pos: THREE.Vector3; w: number }, dt: number,
+  ) {
+    const maxReach = (hipPos.distanceTo(kneePos) + kneePos.distanceTo(footPos)) * 0.965;
+    if (plant.locked && (footPos.distanceToSquared(plant.pos) > 0.72 * 0.72 || hipPos.distanceTo(plant.pos) > maxReach)) {
+      want = false;
+    }
+    if (want) {
+      if (!plant.locked) { plant.pos.copy(footPos); plant.locked = true; }
+      else if (Math.abs(footPos.y - plant.pos.y) > 0.06) plant.pos.y = footPos.y;
+      plant.w = 1;
+    } else {
+      plant.locked = false;
+      plant.w = dt === 0 ? 0 : Math.max(0, plant.w - dt * 14);
+    }
+    if (plant.w > 0.005) this.solveChain(T, K, F, plant.pos, plant.w, -1);
   }
   /**
    * Weapon hold: after update(), puts each hand's palm centre on a world target with a world orientation (two-bone IK
@@ -586,10 +742,10 @@ export class Human {
       const ankle = fy + 0.06; // ankle joint above the sole
       if (_ft.y >= ankle) continue;
       _ft.y = ankle; par!.localToWorld(_ft);
-      this.solveChain(T, K, F, _ft, 1);
+      this.solveChain(T, K, F, _ft, 1, -1);
     }
   }
-  private solveChain(A: THREE.Object3D | undefined, B: THREE.Object3D | undefined, C: THREE.Object3D | undefined, target: THREE.Vector3, w: number) {
+  private solveChain(A: THREE.Object3D | undefined, B: THREE.Object3D | undefined, C: THREE.Object3D | undefined, target: THREE.Vector3, w: number, poleSign = 1) {
     if (!A || !B || !C) return;
     // world matrices are fresh on entry (callers update the skeleton first), so read them directly: getWorldPosition / getWorldQuaternion
     // re-compose every ancestor bone on each call, which made this solve the costliest part of a gun-holding NPC's frame
@@ -600,7 +756,7 @@ export class Human {
     const want = Math.acos(THREE.MathUtils.clamp((l1 * l1 + l2 * l2 - d * d) / (2 * l1 * l2), -1, 1));
     _iu.subVectors(a, b).normalize(); _iv.subVectors(c, b).normalize();
     const cur = Math.acos(THREE.MathUtils.clamp(_iu.dot(_iv), -1, 1));
-    _ia2.crossVectors(_iu, _iv); if (_ia2.lengthSq() < 1e-8) _ia2.set(1, 0, 0).applyQuaternion(this.root.quaternion); _ia2.normalize();
+    _ia2.crossVectors(_iu, _iv); if (_ia2.lengthSq() < 1e-8) _ia2.set(poleSign, 0, 0).applyQuaternion(this.root.quaternion); _ia2.normalize();
     _iqw.setFromAxisAngle(_ia2, want - cur);
     _sqA.copy(A.quaternion); _sqB.copy(B.quaternion);
     rotBone(B, _iqw, C);

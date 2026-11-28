@@ -24,15 +24,16 @@ export function fallDamage(impact: number, rolled = false): number {
 
 /** On-foot tuning in SI units (m, s, rad). */
 export const MOVE = {
-  walk: 1.8, jog: 4.7, sprint: 7.3, aim: 2.9, swim: 3.5,
-  /** acceleration below / above jog speed (sprint builds momentum more smoothly) */
-  accelStart: 19, accelSprint: 8.5,
-  /** deceleration: stopping from a jog, stopping from a sprint, easing from sprint back to a jog, slowing while still moving */
-  decelStop: 22, decelSprintStop: 15, decelSprintRelease: 7.5, decelMoving: 14,
-  /** heading turn: exponential rate, capped by an angular speed that falls with ground speed */
-  turnK: 16, turnRateSlow: 16, turnRateJog: 11.5, turnRateSprint: 7.2, turnSpeedLoss: 0.3,
-  /** sharp reversals: plant (hard brake) then a quick pivot */
-  pivotAngle: 2.25, pivotMinSpeed: 3.2, pivotDecel: 36, pivotTurnRate: 24,
+  crouch: 1.4, walk: 1.8, jog: 4.7, sprint: 7.3, aim: 2.9, swim: 3.5,
+  /** acceleration below / above jog speed (jog reaches 4.7 in ~0.50 s, sprint reaches 7.3 in ~1.01 s) */
+  accelStart: 9.8, accelSprint: 5.0,
+  /** deceleration: jog stop, two-phase braced sprint stop (~0.80 s / ~3.07 m), sprint release, moving slow */
+  decelStop: 13.5, decelSprintStop: 9.6, decelSprintStop1: 7.0, decelSprintStop2: 9.6, sprintStopPhase1: 0.16, sprintStopMin: 5.4,
+  decelSprintRelease: 6.5, decelMoving: 12,
+  /** heading turn: exponential rate, capped by an angular speed that falls with ground speed (<90 deg stays quick) */
+  turnK: 16, turnRateSlow: 16, turnRateJog: 12, turnRateSprint: 7.8, turnSpeedLoss: 0.20,
+  /** sharp reversals: planted 180-degree pivot brake + smooth turn + push-off */
+  pivotAngle: 2.25, pivotMinSpeed: 2.8, pivotDecel: 18, pivotDur: 0.38, pivotTurnRate: 24,
   /** jump arc: take-off speed, base gravity, apex hang band/scale, fall and early-release multipliers */
   jumpSpeed: 4.3, gravity: 16, hangBand: 1.5, hangScale: 0.55, fallScale: 1.3, cutScale: 2.6, minHold: 0.07, maxFall: 32,
   coyote: 0.12, buffer: 0.12,
@@ -45,6 +46,37 @@ export const MOVE = {
 
 const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** Two-phase deceleration (m/s^2) during a plant-and-lean stop from a sprint. Pure (tests). */
+export function sprintStopDecel(t: number): number {
+  return t < MOVE.sprintStopPhase1 ? MOVE.decelSprintStop1 : MOVE.decelSprintStop2;
+}
+
+/** Advances ground forward speed (m/s) under on-foot acceleration / deceleration / sprint-stop curves. Pure (tests). */
+export function stepGroundSpeed(
+  speed: number,
+  target: number,
+  dt: number,
+  opts: { moving: boolean; landLag?: boolean; stopping?: boolean; stopT?: number },
+): number {
+  if (opts.stopping) {
+    return Math.max(0, speed - sprintStopDecel(opts.stopT ?? 0) * dt);
+  }
+  if (target > speed) {
+    let a = lerp(MOVE.accelStart, MOVE.accelSprint, smooth(MOVE.jog * 0.85, MOVE.jog * 1.05, speed));
+    if (opts.landLag) a *= 0.4;
+    return Math.min(target, speed + a * dt);
+  }
+  const a = speed > MOVE.jog + 0.2
+    ? (opts.moving ? MOVE.decelSprintRelease : MOVE.decelSprintStop2)
+    : (opts.moving ? MOVE.decelMoving : MOVE.decelStop);
+  return Math.max(target, speed - a * dt);
+}
+
+/** True when a running direction reversal is sharp enough to plant and pivot rather than spin on the spot. Pure (tests). */
+export function shouldTriggerPivot(speed: number, angleDiff: number, crouching = false): boolean {
+  return !crouching && speed >= MOVE.pivotMinSpeed && Math.abs(angleDiff) >= MOVE.pivotAngle;
+}
 
 export class PlayerController {
   onSound: ((s: PlayerSound, volume: number) => void) | null = null;
@@ -68,18 +100,26 @@ export class PlayerController {
   jumping = false;
   airTime = 0;
   pivoting = false;
+  stopping = false;
+  get crouching() { return this.char.crouching; }
   private exhausted = false;
   private regenWait = 0;
   private coyoteT = 0;
   private jumpBuffer = 0;
   private rollBuffer = 0;
+  private crouchBuffer = 0;
   private jumpLatch = false;
   private rollLatch = false;
+  private crouchLatch = false;
   private jumpLock = 0;
   private sinceJump = 9;
   private landLag = 0;
   private recoverT = 0;
   private pivotT = 0;
+  private pivotStartYaw = 0;
+  private pivotTargetYaw = 0;
+  private pivotDir: 1 | -1 = 1;
+  private stopT = 0;
   private fastTurn = false;
   private takeoffSpeed = 0;
   private lastSpeed = 0;
@@ -91,22 +131,31 @@ export class PlayerController {
   /** Scripted climb onto a ledge (car, bench, low wall) reached during a jump. */
   private mantle: { t: number; dur: number; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; exit: number; yaw: number } | null = null;
   get climbing() { return !!this.mantle; }
-  constructor(public char: Character, private input: Input, private cam: CameraRig) { }
+  constructor(public char: Character, private input: Input, private cam: CameraRig) {
+    char.human.footLock = true;
+  }
 
   /** Fixed-step movement. canAim indicates a ranged weapon is equipped. */
   fixedUpdate(dt: number, opts: { canAim: boolean; blocked: boolean }) {
     const c = this.char, h = c.human;
     this.blocked = opts.blocked;
-    if (!c.alive || c.inVehicle || c.ragdoll) { c.leanRoll = 0; c.leanPitch = 0; this.jumping = false; this.airTime = 0; this.pivoting = false; this.jumpBuffer = 0; this.rollT = 0; this.mantle = null; this.lastX = c.pos.x; this.lastZ = c.pos.z; return; }
-    // Teleports (respawn, scripted placement) reset the air state.
-    if (Math.hypot(c.pos.x - this.lastX, c.pos.z - this.lastZ) > 3) { this.jumping = false; this.airTime = 0; this.pivoting = false; this.rollT = 0; this.mantle = null; }
+    if (!c.alive || c.inVehicle || c.ragdoll) {
+      if (c.crouching) c.setCrouching(false, true);
+      c.leanRoll = 0; c.leanPitch = 0; this.jumping = false; this.airTime = 0; this.pivoting = false; this.stopping = false;
+      this.jumpBuffer = 0; this.rollBuffer = 0; this.crouchBuffer = 0; this.rollT = 0; this.mantle = null; this.lastX = c.pos.x; this.lastZ = c.pos.z; return;
+    }
+    // Teleports (respawn, scripted placement) reset the air and momentum states.
+    if (Math.hypot(c.pos.x - this.lastX, c.pos.z - this.lastZ) > 3) { this.jumping = false; this.airTime = 0; this.pivoting = false; this.stopping = false; this.rollT = 0; this.mantle = null; }
     // Latch presses so none are lost when a render frame runs zero or several fixed steps.
     const jp = !opts.blocked && this.input.justPressed('jump');
     if (jp && !this.jumpLatch) this.jumpBuffer = MOVE.buffer;
     this.jumpLatch = jp;
-    const rp = !opts.blocked && this.input.justPressed('crouch');
+    const rp = !opts.blocked && this.input.justPressed('roll');
     if (rp && !this.rollLatch) this.rollBuffer = 0.12;
     this.rollLatch = rp;
+    const cp = !opts.blocked && this.input.justPressed('crouch');
+    if (cp && !this.crouchLatch) this.crouchBuffer = 0.12;
+    this.crouchLatch = cp;
 
     const mv = opts.blocked ? { x: 0, y: 0 } : this.input.moveAxes();
     const camYaw = this.cam.yaw + Math.PI; // direction the camera looks
@@ -123,13 +172,20 @@ export class PlayerController {
     const wantSprint = this.input.held('sprint') && !this.strafing && mag > 0.3 && !opts.blocked;
     if (this.stamina <= 0.001) this.exhausted = true;
     else if (this.stamina > MOVE.exhaustedUntil) this.exhausted = false;
-    this.sprinting = wantSprint && !this.exhausted && !c.swimming;
+    // Toggle crouch / stealth on ground; pressing sprint stands back up when overhead space is clear.
+    if (this.crouchBuffer > 0 && c.grounded && !c.swimming && this.rollT <= 0 && !this.mantle && c.downT <= 0 && !opts.blocked) {
+      this.crouchBuffer = 0;
+      c.setCrouching(!c.crouching);
+      if (c.crouching) { this.stopping = false; this.pivoting = false; }
+    }
+    if (wantSprint && !this.exhausted && c.crouching && c.grounded) c.setCrouching(false);
+    this.sprinting = wantSprint && !this.exhausted && !c.swimming && !c.crouching;
     if (this.sprinting && c.speed > 2) { this.stamina -= dt * MOVE.staminaDrain; this.regenWait = MOVE.regenDelay; }
     else if (this.regenWait > 0) this.regenWait -= dt;
     else this.stamina += dt * MOVE.staminaRegen * (c.speed < 0.5 ? 1.35 : 1);
     this.stamina = clamp(this.stamina, 0, 1);
 
-    this.jumpBuffer -= dt; this.rollBuffer -= dt; this.jumpLock -= dt; this.sinceJump += dt;
+    this.jumpBuffer -= dt; this.rollBuffer -= dt; this.crouchBuffer -= dt; this.jumpLock -= dt; this.sinceJump += dt;
     this.landLag -= dt; this.recoverT -= dt;
 
     if (this.mantle) { this.stepMantle(dt); return; }
@@ -137,7 +193,7 @@ export class PlayerController {
     if (c.downT > 0) {
       c.vel.x *= Math.exp(-dt * 4); c.vel.z *= Math.exp(-dt * 4);
       c.vel.y = c.grounded ? -2 : Math.max(-MOVE.maxFall, c.vel.y - MOVE.gravity * dt);
-      c.integrate(dt); c.leanRoll = 0; c.leanPitch = 0; c.twist = 0; this.jumping = false;
+      c.integrate(dt); c.leanRoll = 0; c.leanPitch = 0; c.twist = 0; this.jumping = false; this.stopping = false; this.pivoting = false;
       this.afterMove();
       return;
     }
@@ -154,11 +210,12 @@ export class PlayerController {
       c.leanRoll = 0; c.leanPitch = 0;
       return;
     }
-    // Press Crouch anywhere on ground, OR press Jump while aiming (iconic GTA combat roll!)
+    // Dodge roll: dedicated rebindable `roll` action (KeyX) OR Jump while aiming (iconic combat roll)
     const wantCombatRoll = this.rollBuffer > 0 || (this.aiming && this.jumpBuffer > 0);
-    if (wantCombatRoll && c.grounded && !c.swimming && !h.busy && this.recoverT <= 0 && !opts.blocked && this.stamina > 0.06) {
+    if (wantCombatRoll && c.grounded && !c.swimming && !h.busy && this.recoverT <= 0 && !opts.blocked && this.stamina > 0.06 && (!c.crouching || c.canStandUp())) {
       this.rollBuffer = 0;
       if (this.aiming) this.jumpBuffer = 0;
+      if (c.crouching) c.setCrouching(false);
       const yaw = moving ? wishYaw : this.aiming ? camYaw : c.yaw;
       const dur = this.aiming ? 0.56 : 0.64;
       this.startRoll(yaw, dur);
@@ -172,9 +229,10 @@ export class PlayerController {
 
     // Swimming keeps the character's own water model.
     if (c.inDeepWater) {
+      if (c.crouching) c.setCrouching(false, true);
       const sp = MOVE.swim * mag;
       c.move(this.desired.set(wishX * sp, 0, wishZ * sp), dt, false);
-      this.jumping = false; this.airTime = 0; this.pivoting = false; this.jumpBuffer = 0;
+      this.jumping = false; this.airTime = 0; this.pivoting = false; this.stopping = false; this.jumpBuffer = 0;
       if (moving) c.faceTowards(wishYaw, 4, dt);
       c.twist = 0; c.leanRoll = 0; c.leanPitch = 0;
       this.afterMove();
@@ -182,9 +240,12 @@ export class PlayerController {
     }
 
     const grounded = c.grounded;
-    const canJump = !opts.blocked && !this.strafing && this.jumpLock <= 0 && this.recoverT <= 0 && (grounded || this.coyoteT > 0);
+    const canJump = !opts.blocked && !this.strafing && this.jumpLock <= 0 && this.recoverT <= 0 && (grounded || this.coyoteT > 0) && (!c.crouching || c.canStandUp());
     const jumpNow = this.jumpBuffer > 0 && canJump;
-    const tier = this.strafing ? MOVE.aim : this.sprinting ? MOVE.sprint : this.analogSpeed(mag);
+    if (jumpNow && c.crouching) c.setCrouching(false);
+    const tier = c.crouching
+      ? (this.input.pad.connected && mag < 0.95 ? Math.min(MOVE.crouch, this.analogSpeed(mag)) : MOVE.crouch)
+      : this.strafing ? MOVE.aim : this.sprinting ? MOVE.sprint : this.analogSpeed(mag);
     let yawStep = 0, speedNow = 0;
 
     if (grounded && !jumpNow) {
@@ -192,10 +253,10 @@ export class PlayerController {
         // Strafing: velocity follows the stick directly; the body faces the aim.
         const tx = moving ? wishX * tier * mag : 0, tz = moving ? wishZ * tier * mag : 0;
         let dx = tx - c.vel.x, dz = tz - c.vel.z;
-        const dl = Math.hypot(dx, dz), maxD = (Math.hypot(tx, tz) > c.speed ? 16 : 20) * dt;
+        const dl = Math.hypot(dx, dz), maxD = (Math.hypot(tx, tz) > c.speed ? 12 : 16) * dt;
         if (dl > maxD) { dx *= maxD / dl; dz *= maxD / dl; }
         c.vel.x += dx; c.vel.z += dz;
-        this.pivoting = false; this.fastTurn = false;
+        this.pivoting = false; this.stopping = false; this.fastTurn = false;
         speedNow = c.speed;
       } else {
         let yaw = c.yaw;
@@ -204,15 +265,18 @@ export class PlayerController {
         let latX = c.vel.x - hx * along, latZ = c.vel.z - hz * along;
         let speed = Math.max(0, along), target = 0;
         if (moving) {
+          this.stopping = false;
           let diff = wrapAngle(wishYaw - yaw);
-          if (!this.pivoting && speed > MOVE.pivotMinSpeed && Math.abs(diff) > MOVE.pivotAngle) { this.pivoting = true; this.pivotT = 0; }
-          if (this.pivoting) {
-            // Plant: brake hard along the old heading, then spin quickly into the new one.
-            this.pivotT += dt;
-            speed = Math.max(0, speed - MOVE.pivotDecel * dt);
-            target = speed;
-            if (speed < 1 || this.pivotT > 0.3) { this.pivoting = false; this.fastTurn = true; }
-          } else {
+          if (!this.pivoting && shouldTriggerPivot(speed, diff, c.crouching)) {
+            this.pivoting = true;
+            this.pivotT = 0;
+            this.pivotStartYaw = yaw;
+            this.pivotTargetYaw = wishYaw;
+            this.pivotDir = diff >= 0 ? 1 : -1;
+            h.playAction(this.pivotDir >= 0 ? 'pivot_turn_l' : 'pivot_turn_r', { soft: true, weight: 1 });
+            this.onSound?.('footstep', 0.85);
+          }
+          if (!this.pivoting) {
             const s1 = smooth(1.5, MOVE.jog, speed), s2 = smooth(MOVE.jog, MOVE.sprint, speed);
             const cap = this.fastTurn ? MOVE.pivotTurnRate : lerp(lerp(MOVE.turnRateSlow, MOVE.turnRateJog, s1), MOVE.turnRateSprint, s2);
             yawStep = clamp(diff * (1 - Math.exp(-MOVE.turnK * dt)), -cap * dt, cap * dt);
@@ -222,27 +286,58 @@ export class PlayerController {
             target = tier * (1 - MOVE.turnSpeedLoss * clamp((ad - 0.35) / 1.4, 0, 1));
             if (speed < 1.5 && ad > 1.2) target = Math.min(target, 0.6); // turn first, then go
           }
-        } else { this.pivoting = false; this.fastTurn = false; }
-        if (!this.pivoting) {
-          if (target > speed) {
-            let a = lerp(MOVE.accelStart, MOVE.accelSprint, smooth(MOVE.jog * 0.85, MOVE.jog * 1.05, speed));
-            if (this.landLag > 0) a *= 0.4;
-            speed = Math.min(target, speed + a * dt);
-          } else {
-            const a = speed > MOVE.jog + 0.2 ? (moving ? MOVE.decelSprintRelease : MOVE.decelSprintStop) : (moving ? MOVE.decelMoving : MOVE.decelStop);
-            speed = Math.max(target, speed - a * dt);
+        } else {
+          this.fastTurn = false;
+          if (!this.pivoting && !this.stopping && !c.crouching && speed >= MOVE.sprintStopMin) {
+            this.stopping = true;
+            this.stopT = 0;
+            h.playAction('sprint_stop', { soft: true, weight: 0.92 });
+            this.onSound?.('footstep', 0.85);
           }
         }
-        if (this.recoverT > 0) speed = Math.min(speed, 1.2);
-        if (c.meleeActive) speed = Math.min(speed, 1.4); // plant the feet to throw a punch
-        const lk = Math.exp(-14 * dt); latX *= lk; latZ *= lk;
-        c.vel.x = Math.sin(yaw) * speed + latX; c.vel.z = Math.cos(yaw) * speed + latZ;
-        c.yaw = wrapAngle(yaw);
-        speedNow = speed;
+        if (this.pivoting) {
+          this.pivotT += dt;
+          const u = clamp(this.pivotT / MOVE.pivotDur, 0, 1);
+          if (moving && Math.abs(wrapAngle(wishYaw - this.pivotStartYaw)) > 1.7) this.pivotTargetYaw = wishYaw;
+          const totalDiff = wrapAngle(this.pivotTargetYaw - this.pivotStartYaw);
+          const nextYaw = this.pivotStartYaw + totalDiff * smooth(0.12, 0.92, u);
+          yawStep = wrapAngle(nextYaw - yaw);
+          yaw = nextYaw;
+          if (u < 0.52) {
+            // Phase 1: plant the outside foot, brake along the original heading while body rotates
+            const oldHx = Math.sin(this.pivotStartYaw), oldHz = Math.cos(this.pivotStartYaw);
+            const oldSp = Math.max(0, c.vel.x * oldHx + c.vel.z * oldHz);
+            speed = Math.max(0.2, oldSp - MOVE.pivotDecel * dt);
+            c.vel.x = oldHx * speed; c.vel.z = oldHz * speed;
+          } else {
+            // Phase 2: drive out along the new heading
+            const curSp = Math.max(0, c.vel.x * Math.sin(yaw) + c.vel.z * Math.cos(yaw));
+            const pushTarget = moving ? Math.min(tier, MOVE.jog) : 0;
+            speed = stepGroundSpeed(curSp, pushTarget, dt, { moving });
+            c.vel.x = Math.sin(yaw) * speed; c.vel.z = Math.cos(yaw) * speed;
+          }
+          c.yaw = wrapAngle(yaw);
+          speedNow = speed;
+          if (u >= 1 || (!moving && speed < 0.3)) { this.pivoting = false; this.fastTurn = moving; }
+        } else {
+          if (this.stopping) {
+            speed = stepGroundSpeed(speed, 0, dt, { moving: false, stopping: true, stopT: this.stopT });
+            this.stopT += dt;
+            if (speed <= 0.01) { speed = 0; this.stopping = false; }
+          } else {
+            speed = stepGroundSpeed(speed, target, dt, { moving, landLag: this.landLag > 0 });
+          }
+          if (this.recoverT > 0) speed = Math.min(speed, 1.2);
+          if (c.meleeActive) speed = Math.min(speed, 1.4); // plant the feet to throw a punch
+          const lk = Math.exp(-14 * dt); latX *= lk; latZ *= lk;
+          c.vel.x = Math.sin(yaw) * speed + latX; c.vel.z = Math.cos(yaw) * speed + latZ;
+          c.yaw = wrapAngle(yaw);
+          speedNow = speed;
+        }
       }
     } else {
       // Airborne (or taking off): limited steering, no speed gain beyond the take-off speed.
-      this.pivoting = false; this.fastTurn = false;
+      this.pivoting = false; this.stopping = false; this.fastTurn = false;
       const vx = c.vel.x, vz = c.vel.z, sp = Math.hypot(vx, vz);
       if (!jumpNow) {
         if (moving) {
@@ -328,12 +423,20 @@ export class PlayerController {
       }
     }
 
-    // Lean into turns (lateral acceleration) and with acceleration / braking.
+    // Lean into turns (lateral acceleration) and with acceleration / braking / sprint-stop plant.
     const latAcc = (yawStep / dt) * speedNow;
     const longAcc = (speedNow - this.lastSpeed) / dt;
     if (c.grounded && !this.strafing) {
-      c.leanRoll = clamp(-latAcc * 0.0055, -0.17, 0.17);
-      c.leanPitch = clamp(longAcc * 0.009, -0.15, 0.09) + 0.05 * smooth(MOVE.jog, MOVE.sprint, speedNow);
+      if (this.stopping) {
+        c.leanRoll = 0.04;
+        c.leanPitch = -0.22 * clamp(speedNow / 5, 0.25, 1);
+      } else if (this.pivoting) {
+        c.leanRoll = clamp(-this.pivotDir * 0.16, -0.18, 0.18);
+        c.leanPitch = -0.10;
+      } else {
+        c.leanRoll = clamp(-latAcc * 0.0055, -0.17, 0.17);
+        c.leanPitch = clamp(longAcc * 0.011, -0.16, 0.11) + 0.05 * smooth(MOVE.jog, MOVE.sprint, speedNow);
+      }
     } else { c.leanRoll = 0; c.leanPitch = this.strafing ? 0 : clamp(c.vel.y * -0.008, -0.03, 0.06); }
     this.lastSpeed = speedNow;
     this.afterMove();
@@ -372,7 +475,7 @@ export class PlayerController {
     this.rollT = t;
     this.rollDur = t;
     this.rollDirX = Math.sin(yaw); this.rollDirZ = Math.cos(yaw); this.char.yaw = yaw;
-    this.pivoting = false; this.fastTurn = false;
+    this.pivoting = false; this.stopping = false; this.fastTurn = false;
   }
 
   /** Touchdown: camera dip by impact, landing animation, speed loss (no bunny-hop gains), hard landings roll or stagger. */
@@ -420,29 +523,37 @@ export class PlayerController {
     const c = this.char, h = c.human;
     // Presses in a frame that ran no fixed step are buffered here.
     if (!this.blocked && this.input.justPressed('jump') && !this.jumpLatch) this.jumpBuffer = MOVE.buffer;
-    if (!this.blocked && this.input.justPressed('crouch') && !this.rollLatch) this.rollBuffer = 0.1;
-    this.jumpLatch = false; this.rollLatch = false;
+    if (!this.blocked && this.input.justPressed('roll') && !this.rollLatch) this.rollBuffer = 0.12;
+    if (!this.blocked && this.input.justPressed('crouch') && !this.crouchLatch) this.crouchBuffer = 0.12;
+    this.jumpLatch = false; this.rollLatch = false; this.crouchLatch = false;
     if (!c.alive) return;
     if (c.inVehicle) return;
-    if (h.currentState !== 'crouch') {
+    if (!this.blocked) {
       if (c.swimming) h.setState('swim');
+      else if (c.crouching) h.setState('crouch');
       else if (!c.grounded && !this.mantle && (this.jumping || this.airTime > 0.25) && this.rollT <= 0) h.setState('jump');
       else h.setState('loco');
     }
     // Never stay in a jump pose on the ground: a leftover take-off/landing one-shot is cut as soon as we run.
     if (c.grounded && h.currentState === 'loco' && c.speed > 2 && (h.oneShotName === 'Jump_Start' || h.oneShotName === 'Jump_Land') && this.rollT <= 0) h.stopOnce();
     h.airMove = clamp((Math.hypot(c.vel.x, c.vel.z) - 1.5) / 3.5, 0, 1);
+    h.footPlantHint = this.pivoting ? (this.pivotDir >= 0 ? 'L' : 'R') : this.stopping && c.speed < 3.2 ? 'L' : 'auto';
     h.setSpeed(c.speed);
     h.aimPitch = -this.cam.pitch;
-    // Footsteps on the animation's foot plants.
+    // Footsteps on the animation's foot plants (crouched footsteps are much quieter).
     const ph = h.locoPhase;
-    if (c.grounded && !c.swimming && c.speed > 0.6 && this.rollT <= 0) {
+    const stepMin = c.crouching ? 0.45 : 0.6;
+    if (c.grounded && !c.swimming && c.speed > stepMin && this.rollT <= 0) {
       const crossed = (a: number) => (this.lastPhase < a && ph >= a) || (this.lastPhase > ph && (ph >= a || this.lastPhase < a));
-      if (crossed(0.08) || crossed(0.58)) this.onSound?.('footstep', Math.min(1, 0.35 + c.speed * 0.1));
+      if (crossed(0.08) || crossed(0.58)) {
+        const vol = Math.min(1, 0.35 + c.speed * 0.1) * (c.crouching ? 0.32 : 1);
+        this.onSound?.('footstep', vol);
+      }
     }
     this.lastPhase = ph;
     const f = this.cam.foot;
     f.sprint = this.sprinting && c.grounded ? smooth(MOVE.jog + 0.3, MOVE.sprint, c.speed) : f.airborne ? f.sprint : 0;
+    f.crouch = c.crouching ? 1 : 0;
     f.speed = c.swimming ? 0 : c.speed;
     f.stepPhase = ph - 0.08 + 0.25;
     f.airborne = !c.grounded && !c.swimming && (this.jumping || this.airTime > 0.15);
