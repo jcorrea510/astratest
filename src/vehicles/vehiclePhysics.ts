@@ -164,11 +164,9 @@ export class VehiclePhysics {
     let nx = n.x * s, nz = n.z * s;
     const hLen = Math.hypot(nx, nz);
     if (hLen < 0.3) return;
-    let px = this._scanX - nx / hLen * this.layout.half[0], py = this._scanY, pz = this._scanZ - nz / hLen * this.layout.half[2];
-    if (m.numSolverContacts() > 0) {
-      const sp = m.solverContactPoint(0);
-      px = sp.x; py = sp.y; pz = sp.z;
-    }
+    if (m.numSolverContacts() === 0) return;
+    const sp = m.solverContactPoint(0);
+    const px = sp.x, py = sp.y, pz = sp.z;
     // A wall: a mostly horizontal normal, or the top edge of anything well above kerb height (a median barrier the rounded
     // bumper would otherwise ride up like a kerb). Road decks, terrain and kerbs don't count.
     if (!isWallContact(ny, hLen, py, this.groundY)) return;

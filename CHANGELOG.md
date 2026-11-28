@@ -11,6 +11,8 @@
   on, and with Blood & gore on, drivers can go through the windscreen above 70 mph.
 - Fixed: cars crawling on some diagonal streets, small taps at speed counting as huge crashes, and driving head-on into
   the bridge median launching the car over it.
+- Traffic: left-turning cars caught creeping into the junction now stop for the red, and buses keep a proper gap to
+  the bus ahead instead of nudging it through the light.
 
 ## 2026-11-27: Firefights, landmarks and the full-screen map
 

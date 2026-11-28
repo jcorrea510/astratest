@@ -11,7 +11,7 @@ import { RAPIER, Physics, initPhysics, G_STATIC, ALL, groups } from '../core/phy
 import { VehiclePhysics, manifoldTouches, isWallContact, WALL_EDGE_HEIGHT, type DriveInput } from './vehiclePhysics';
 import { layoutFor } from './shapes';
 import { VEHICLES } from './specs';
-import { crashCounts, crashEffects } from '../game/impact';
+import { crashRegistered, crashEffects } from '../game/impact';
 
 const DT = 1 / 60;
 function flatWorld() {
@@ -100,8 +100,8 @@ describe('wall contact detection', () => {
   });
 
   it('a 3.5-4 m/s nudge from another car is not a crash event; the same speed into a wall is', () => {
-    expect(crashCounts(false, 3.8, 3.8)).toBe(false);
-    expect(crashCounts(false, 4.5, 4.5)).toBe(true);
-    expect(crashCounts(true, 3.8, 3.8)).toBe(true);
+    expect(crashRegistered(3.8, 3.8, false)).toBe(false);
+    expect(crashRegistered(4.5, 4.5, false)).toBe(true);
+    expect(crashRegistered(3.8, 3.8, true)).toBe(true);
   });
 });
