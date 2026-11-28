@@ -61,8 +61,10 @@ test('D1 + D5: bridge median scrape resists climbing & sheds speed; >= 45 mph he
     g.vehicles.remove(v1);
     g.settings.cameraShake = 1;
     g.cam.shakeScale = 1;
-    g.player.place(420, 7.5, -478, 0);
-    const v2 = g.vehicles.spawn('sportsedan', 420, -478, Math.PI, -1, 7.6);
+    // Spawn 2.4 m short of the barrier face (z -479.7): at -478 the 2.3 m nose already sat inside the barrier, and only
+    // touch-less contact pairs (since fixed: they also cost every car near a wall 76 % of its drive) made that a crash.
+    g.player.place(420, 7.5, -475, 0);
+    const v2 = g.vehicles.spawn('sportsedan', 420, -475, Math.PI, -1, 7.6);
     v2.persistent = true;
     g.seatPlayer(v2);
     for (let i = 0; i < 30; i++) g.frame(1 / 60, false);
@@ -71,7 +73,7 @@ test('D1 + D5: bridge median scrape resists climbing & sheds speed; >= 45 mph he
     v2.phys.setVelocity(0, 0, -23.5);
     let peakTrauma = 0;
     let peakPull = 0;
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 30; i++) {
       g.frame(1 / 60, false);
       peakTrauma = Math.max(peakTrauma, g.cam.trauma);
       peakPull = Math.max(peakPull, g.cam.crashPullOffset);
