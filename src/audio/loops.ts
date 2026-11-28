@@ -197,6 +197,52 @@ export class SkidVoice implements LoopVoice {
   stop(): void { if (this.stopped) return; this.park(); this.stopped = true; }
 }
 
+interface GrindNodes { out: GainNode; panner: PannerNode; src: AudioBufferSourceNode; flutter: OscillatorNode; all: AudioNode[]; sources: AudioScheduledSourceNode[] }
+
+/**
+ * Metal grinding along a wall or barrier: looped pink noise through a low body band and a high screech band, with a
+ * fast irregular flutter (the panel catching and releasing). `volume` 0..1 is the scrape intensity.
+ */
+export class GrindVoice implements LoopVoice {
+  private n: GrindNodes | null = null; private stopped = false; private quietSince = -1;
+  constructor(private core: CoreRef) {}
+  update(pos: Vec3Like, volume: number): void {
+    if (this.stopped) return; const c = this.core(); if (!c || !isFiniteVec(pos)) return;
+    const vol = safe(volume, 0, 1, 0); const now = c.ctx.currentTime; const d = c.distanceTo(pos);
+    if (!(d < CULL_DISTANCE)) { this.park(); return; }
+    if (vol < 0.01) {
+      if (!this.n) return;
+      if (this.quietSince < 0) this.quietSince = now;
+      this.n.out.gain.setTargetAtTime(0, now, 0.05);
+      if (now - this.quietSince > 0.4) this.park();
+      return;
+    }
+    this.quietSince = -1;
+    if (!c.skids.request(this, d, now)) { this.park(); return; }
+    if (!this.n) this.build(c, pos);
+    const n = this.n; if (!n) return;
+    c.placePanner(n.panner, pos, 0.03);
+    n.src.playbackRate.setTargetAtTime((0.75 + 0.5 * vol) * c.pitchMul, now, 0.06);
+    n.flutter.frequency.setTargetAtTime(14 + 18 * vol, now, 0.1);
+    n.out.gain.setTargetAtTime(vol * 0.55, now, 0.03);
+  }
+  private build(c: AudioCore, pos: Vec3Like): void {
+    const ctx = c.ctx; const now = ctx.currentTime; const k = c.kit;
+    const out = gain(ctx, 0); const panner = c.makePanner(false); c.placePanner(panner, pos); out.connect(panner); panner.connect(c.sfxIn);
+    const src = ctx.createBufferSource(); src.buffer = k.pink; src.loop = true; src.start(now, k.rand() * k.pink.duration);
+    const body = bq(ctx, 'bandpass', 900, 1.4), screech = bq(ctx, 'bandpass', 3200, 7);
+    const ws = ctx.createWaveShaper(); ws.curve = k.soft;
+    const bodyG = gain(ctx, 0.9), screechG = gain(ctx, 0.45), mod = gain(ctx, 0.6);
+    const flutter = osc(ctx, 'square', 20, now, 1e7); const fd = gain(ctx, 0.4); flutter.connect(fd); fd.connect(mod.gain);
+    src.connect(body); body.connect(bodyG); bodyG.connect(ws);
+    src.connect(screech); screech.connect(screechG); screechG.connect(ws);
+    ws.connect(mod); mod.connect(out);
+    this.n = { out, panner, src, flutter, all: [out, panner, body, screech, ws, bodyG, screechG, mod, fd], sources: [src, flutter] };
+  }
+  park(): void { const c = this.core(); if (!c) return; c.skids.release(this); const n = this.n; if (!n) return; this.n = null; this.quietSince = -1; releaseNodes(c, n.out, n.sources, n.all, 0.08); }
+  stop(): void { if (this.stopped) return; this.park(); this.stopped = true; }
+}
+
 interface RotorNodes { out: GainNode; panner: PannerNode; slap: OscillatorNode; slapG: GainNode; whine: OscillatorNode; whineG: GainNode; wash: GainNode; all: AudioNode[]; sources: AudioScheduledSourceNode[] }
 
 /**

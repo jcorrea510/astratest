@@ -9,7 +9,7 @@ import type { EngineVoice, GameAudio, LoopVoice, SfxName, Vec3Like } from '../ui
 import { AudioCore } from './core';
 import { type SampleName, registerSample } from './dsp';
 import { decodeGunSamples, fetchGunSampleBytes, gunSampleCount, gunSamplesPlayed } from './gunSamples';
-import { EngineVoiceImpl, SirenVoice, SkidVoice } from './loops';
+import { EngineVoiceImpl, SirenVoice, SkidVoice, GrindVoice } from './loops';
 import { STATIONS } from './composer';
 import { isFiniteVec } from './spatial';
 import { type Channel, type ChannelVolumes, type UiSoundName, channelsFromSettings, defaultChannels, isUiSound } from './mixer';
@@ -197,6 +197,7 @@ export class Audio implements GameAudio, AudioExtras {
   engine(): EngineVoice { return new EngineVoiceImpl(() => this.core); }
   siren(): LoopVoice { return new SirenVoice(() => this.core); }
   skid(): LoopVoice { return new SkidVoice(() => this.core); }
+  grind(): LoopVoice { return new GrindVoice(() => this.core); }
 
   setAmbience(a: AmbienceArg): void {
     if (!a) return; this.amb = { ...a }; this.core?.setAmbience(this.amb);

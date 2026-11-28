@@ -135,6 +135,8 @@ export interface GameAudio {
   engine(): EngineVoice;
   siren(): LoopVoice;
   skid(): LoopVoice;
+  /** metal grinding along a wall (player's car) */
+  grind(): LoopVoice;
   setAmbience(a: { night: number; water: number; traffic: number; park: number; indoors?: number; crowd?: number; altitude?: number }): void;
   radioNext(): string | null; // cycles stations; returns name (null = radio off)
   setRadioActive(active: boolean): void; // only audible inside vehicles

@@ -2,6 +2,15 @@
 
 Resume: read CLAUDE.md, this file. Continue unfinished items. Owner rules in CLAUDE.md.
 
+## Batch 1 driving (28 Nov): Gemini commit e70cf4a + lead fixes
+- Gemini (docs/prompts/gemini-gta-level.md, Batch 1): wall scrape drag/anti-climb, normal-scaled crash damage,
+  progressive keyboard steering, class body springs, supercar tune, severe-crash effects. It failed CI (traffic5 honk).
+- Lead fixes: manifolds with no contact points counted as walls (cars crawled at 4 mph on diagonal streets); car-to-car
+  severity used the whole pre-impact speed (a 10 mph tap at 70 = severe, glass + ejection); 3.5-4 m/s nudges fired crash
+  events that stopped traffic (back to 4 m/s, impact.crashCounts); head-on, the rounded bumper rode up the median's top
+  edge (high edges count as walls, isWallContact); untagged moving colliders aren't walls; scrape audio is a GrindVoice
+  loop, not crash samples 10x/s. driving-feel D5 spawned the car inside the median (now 4 m run-up). Tests: wallContact.test.
+
 ## Green checks (27 Nov)
 - Browser suite had been red since Round 13: wheel ExtrudeGeometry.toNonIndexed() warned on every build and failed every
   clean-console check. core/geom flatCopy() guards it (+ body/eyes/brows/hair). Wired shoulder swap (T), ADS aim assist

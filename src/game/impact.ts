@@ -100,3 +100,11 @@ export function crashEffects(normalImpact: number, frontDot: number, isNpc: bool
   };
 }
 
+/**
+ * Does a sudden velocity change count as a crash? Against a wall the speed into the surface decides (> 3.5 m/s);
+ * anything else (another car, a prop) keeps the old 4 m/s velocity-change threshold, so a nudge in traffic is not a crash
+ * that stops every driver around it.
+ */
+export function crashCounts(wall: boolean, normalImpact: number, impact: number): boolean {
+  return wall ? normalImpact > 3.5 : impact > 4;
+}
