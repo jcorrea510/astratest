@@ -19,6 +19,7 @@ CC0 does not require attribution; it is given here for traceability and thanks. 
 | Font | Author | Licence | Used for |
 | --- | --- | --- | --- |
 | Barlow Condensed, Barlow ([github.com/jpt/barlow](https://github.com/jpt/barlow)), bundled from `@fontsource/barlow-condensed` and `@fontsource/barlow` (latin subset) | Jeremy Tribby / The Barlow Project Authors | [SIL Open Font License 1.1](https://openfontlicense.org) | Logo, HUD numbers, menus (condensed); body text |
+| Big Shoulders Display ([github.com/xotypeco/big_shoulders](https://github.com/xotypeco/big_shoulders)), bundled from `@fontsource/big-shoulders-display` (latin subset) | Patric King / The Big Shoulders Project Authors | [SIL Open Font License 1.1](https://openfontlicense.org) | Title logo and display headings |
 
 ## Libraries
 

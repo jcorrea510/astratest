@@ -2,8 +2,11 @@
 
 How to use: paste everything below the line into AI Studio as the first message. Attach the repo (or zip of `src/`,
 `tests/e2e/helpers.ts`, `CLAUDE.md`, `package.json`). If you can't attach everything, attach the files named under the
-batch you're working on. Send one batch at a time ("Do Batch 1"), apply its changes, run the commands it gives you,
-paste back any failures, then move to the next batch.
+batch you're working on. Send one batch at a time ("Do Batch 2"), apply its changes, run the commands it gives you,
+paste back any failures, then move to the next batch. Have it commit to a branch, not `main`, and merge only once CI is green.
+
+Status: Batch 1 (driving) is done and merged (28 Nov). Batches 2-6 are open. When you paste the prompt, drop the
+Batch 1 section and its baseline rows.
 
 ---
 
@@ -64,7 +67,7 @@ you, but the fix has to meet the "Done when" line.
 | Sedan (Solano Vista) 0-60 mph | 8.6 s; ~71 mph 3 s later; 71→0 mph in 47.5 m (0.99 g) |
 | Muscle (Ardent Vortex 440) 0-60 | 4.3 s; braking 1.2 g |
 | Super (Vantor Zephyra) 0-60 | 2.15 s; 115 mph 3 s later; braking **1.93 g** |
-| Sports sedan grinding the bridge median at 69 mph | **accelerated to 85-90 mph while scraping**, body rose 0.23-0.32 m up the barrier, lost **42-48 % health** |
+| Sports sedan grinding the bridge median at 69 mph | **accelerated to 85-90 mph while scraping**, body rose 0.23-0.32 m up the barrier |
 | On foot: time to jog speed (4.7 m/s) | **0.25 s** (effectively instant) |
 | On foot: sprint (7.3 m/s) | reached within 1 s; **stops from a sprint in 0.38 s / 1.47 m** |
 | AI traffic, 60 s at default density near spawn (Brickline) | **40-62 % of 31-43 cars below 1 mph** at every 5 s sample; mean speed **5-11 mph**; longest `jamT` only 2.5 s (so they're "legitimately" waiting, not jammed) |
@@ -82,8 +85,7 @@ Files: `src/vehicles/vehiclePhysics.ts`, `src/vehicles/specs.ts`, `src/vehicles/
 **D1. Scraping walls and barriers doesn't slow the car, the car climbs barriers, and glancing hits do huge damage.**
 Evidence: at 69 mph, steering into the Cannery Channel bridge median (spawn `g.vehicles.spawn('sportsedan', 400, -478,
 Math.PI/2, -1, 7.6)`, set linvel x=31, hold W + A for 0.33-0.75 s), the car kept accelerating to 85-90 mph while
-grinding along the barrier. Its body rose 0.23-0.32 m (the wheels ride up the barrier face), and a glancing scrape
-took 42-48 % of its health.
+grinding along the barrier, and its body rose 0.23-0.32 m (the wheels ride up the barrier face).
 Done when: in that test, a sustained scrape costs at least 15-25 % of speed per second of contact; the car stays at
 road height (rise < 0.08 m) and stays on its side of the barrier; a glancing scrape (impact angle < 20°) costs
 ≤ 10 % health while a head-on hit at the same speed still does heavy damage. Damage should scale with the speed
