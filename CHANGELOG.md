@@ -5,6 +5,8 @@
   windscreens and stuck horns.
 - Fixes: a light nudge no longer counts as a crash (cars stopped with hazards on after small bumps), and cars no longer
   lose most of their power next to walls and buildings they are not touching.
+- Traffic: left-turning cars caught creeping into the junction now stop for the red, and buses keep a proper gap to the
+  bus ahead instead of nudging it through the light.
 
 ## 2026-11-27: Firefights, landmarks and the full-screen map
 

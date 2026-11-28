@@ -6,6 +6,9 @@ Resume: read CLAUDE.md, this file. Continue unfinished items. Owner rules in CLA
 - e70cf4a (crash/impact system, pushed to main) failed traffic5 honk/bail. Two causes: the crash gate let 3.5-4 m/s nudges count
   off walls (game/impact crashRegistered keeps 4 m/s there), and wall contact used Rapier pairs with no contact point
   (box-only overlaps beside the lane), trimming drive to 24 % (vehiclePhysics needs a solver contact). Tests: vehicles/wallGhost.test.
+- Then traffic6 ran reds ~1 in 4 (all left turners): a committed turner crawling at 1-2.5 m/s short of the box kept its go
+  into the red (now gives it up under LEFT_COMMIT_SPEED), and a bus kept a car's 6.5 m to the bus ahead and shoved it over
+  the line (trafficRules followGap counts body length). driving-feel D5 spawned inside the barrier. Tests: game/redRunners28.test.
 
 ## Green checks (27 Nov)
 - Browser suite had been red since Round 13: wheel ExtrudeGeometry.toNonIndexed() warned on every build and failed every
