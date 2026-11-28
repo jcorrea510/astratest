@@ -32,7 +32,7 @@ describe('shop doors', () => {
     await initPhysics(); const ph: any = new Physics();
     const { buildCity } = await import('./citybuild');
     const scene = new THREE.Scene();
-    buildCity(scene, ph, {} as any, generateCity());
+    buildCity(scene, ph, generateCity());
     const { buildStoreShell, storeFrame } = await import('./interiors');
     const { Character } = await import('../actors/character');
     const { PlayerController } = await import('../game/player');

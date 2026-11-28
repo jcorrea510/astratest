@@ -91,7 +91,6 @@ export function islandWater(x: number, z: number): boolean {
   if (x >= EAST_SHORE.x0 && (z > EAST_SHORE.z1 || x > EAST_SHORE.x1) && z > EAST_RIVER.z0) return true; // sea around the eastern shore
   return false;
 }
-export const MAP_BOUNDS = { minX: -1080, maxX: 1110, minZ: -470, maxZ: 1100 };
 
 export const AVENUE_NAMES = ['Ridge Ave', 'Lantern Ave', 'Cooper Ave', 'Marrow Ave', 'Meridian Blvd', 'Solace Ave', 'Fennel Ave', 'Tidewell Ave', 'Ashby Ave', 'Harbor Way'];
 export const STREET_NAMES = ['North Crest St', '1st St', '2nd St', '3rd St', 'Sunset Blvd', '5th St', '6th St', 'Boardwalk St', 'Coastal Dr', 'Park Row', 'Bleecker Row', 'Union Row', 'Wharf St', 'Stone St', 'Battery Dr'];

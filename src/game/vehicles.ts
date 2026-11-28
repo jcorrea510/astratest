@@ -2,7 +2,6 @@
 import * as THREE from 'three';
 import { addPooledLight, type LightPool } from '../render/lightPool';
 import type { Physics } from '../core/physics';
-import type { Assets } from '../world/assets';
 import { Vehicle, barStrobe } from '../vehicles/vehicle';
 import type { VehicleKind } from '../vehicles/specs';
 import { WATER_LEVEL } from '../world/citymap';
@@ -59,8 +58,7 @@ export class VehicleManager {
     } else if (this.sirenVoice) { this.sirenVoice.stop(); this.sirenVoice = null; }
   }
 
-  constructor(private scene: THREE.Scene, private physics: Physics, assets: Assets, private particles: Particles, private skids: SkidMarks, private audio: GameAudio) {
-    void assets;
+  constructor(private scene: THREE.Scene, private physics: Physics, private particles: Particles, private skids: SkidMarks, private audio: GameAudio) {
     // shattered windows: a burst of glass and the crunch
     Vehicle.onGlassCrack = (_v, _pane, at) => {
       this.particles.impact(at.x, at.y, at.z, 0, 0.1, 0, 'glass', 0.5);
@@ -73,7 +71,7 @@ export class VehicleManager {
     };
   }
   spawn(kind: VehicleKind, x: number, z: number, yaw: number, paintIndex = -1, y = 0.2): Vehicle {
-    const v = new Vehicle(this.physics, kind, null, x, y, z, yaw, null, paintIndex);
+    const v = new Vehicle(this.physics, kind, x, y, z, yaw, paintIndex);
     this.scene.add(v.group); this.list.push(v);
     return v;
   }

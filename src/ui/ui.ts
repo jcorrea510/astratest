@@ -235,7 +235,7 @@ export class UI implements GameUI {
     this.callbacks = opts.callbacks;
     const painter = new CityPainter(opts.city);
     if (this.hud) { this.hud.el.remove(); this.hud.objectiveEl.remove(); }
-    this.hud = new Hud(opts.city, painter);
+    this.hud = new Hud(painter);
     this.hudLayer.appendChild(this.hud.el);
     this.gearBtn?.remove();
     this.gearBtn = button('ma-gear', '\u2699', { onClick: () => { this.sound('click'); this.callbacks.onPauseRequest?.(); } });

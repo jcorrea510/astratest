@@ -439,7 +439,7 @@ export class Traffic {
           if (full && (car.boxWait ?? 0) < 10) { car.boxWait = (car.boxWait ?? 0) + (Math.abs(speed) < 0.5 ? dt : 0); targetSpeed = Math.min(targetSpeed, lineStop(dS)); legit = true; }
         } else car.boxWait = 0;
       }
-      if (car.mode === 'cruise' && !car.persistent) { targetSpeed = this.curbStops(car, dt, targetSpeed, f, t); if ((car.stopT ?? 0) > 0 || car.stopPlan) legit = true; }
+      if (car.mode === 'cruise' && !car.persistent) { targetSpeed = this.curbStops(car, dt, targetSpeed, f); if ((car.stopT ?? 0) > 0 || car.stopPlan) legit = true; }
       // Following distance / obstacles ahead
       let blockDist = Infinity, blocker: 'car' | 'person' | null = null, blockerV: Vehicle | null = null, blockerLat = 0;
       const check = (ox: number, oz: number, radius: number, kind: 'car' | 'person', ov: Vehicle | null = null, latOff = 0) => {
@@ -557,7 +557,7 @@ export class Traffic {
     this.hitLatch = false;
   }
   /** Taxis hail-and-drop, delivery vans double-park with hazards. Returns the (possibly reduced) target speed. */
-  private curbStops(car: AiCar, dt: number, ts: number, f: { x: number; z: number }, t: number): number {
+  private curbStops(car: AiCar, dt: number, ts: number, f: { x: number; z: number }): number {
     const v = car.v, lane = car.lane, kind = v.kind;
     if ((car.stopT ?? 0) > 0) {
       car.stopT = (car.stopT ?? 0) - dt; v.hazard = car.stopPlan?.kind === 'deliver';
@@ -607,7 +607,7 @@ export class Traffic {
         this.pop.runner.endAct(n); n.brain = 'wander'; n.activity = 'taxi'; n.destPt = new THREE.Vector3(p.x, n.pos.y, p.z); n.stateT = 0;
         car.stopT = 16;
       } else { car.stopPlan = null; return ts; }
-      void t; return 0;
+      return 0;
     }
     return Math.min(ts, Math.max(0, dist - 0.8) * 0.75);
   }

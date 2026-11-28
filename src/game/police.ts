@@ -17,7 +17,6 @@ const CRIME: Record<Crime, { min: number }> = {
 };
 export { COP_LOOK };
 export type { UnitKind };
-export const UNITS_BY_HEAT = [0, 1, 2, 3, 4, 5];
 /** Tuning (seconds of cops-in-contact combat, officers killed) for each escalation step; unit tested. */
 export const ESCALATE = { star3: { combat: 15, copKills: 2 }, star4: { combat: 150, copKills: 6 }, star5: { combat: 300 } };
 /** A witness needs this long to dial 911 (civilians), officers radio it in faster. Dispatch then needs HOLD more before a car rolls. */
@@ -521,7 +520,6 @@ export class Police {
         // flanking: officers approach from different sides until they are close
         if (n.brain === 'chase' && dist > 12 && lethal) { const a = Math.atan2(pp.x - n.pos.x, pp.z - n.pos.z) + ((fi % 3) - 1) * 0.7; n.lastSeen.set(pp.x - Math.sin(a) * 6, pp.y, pp.z - Math.cos(a) * 6); }
         n.accuracy = (k === 'police' ? 1.25 : 0.95) - st.heat * 0.1;
-        if (dist < 40 && n.losT > 0 && n.stateT % 9 < dt && Math.random() < 0.5) D.shout(n);
         fi++;
       }
       // a stopped car with cops around it: open the door and drag the driver out

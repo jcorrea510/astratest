@@ -41,7 +41,6 @@ export const PAD_LAYOUTS: Record<PadContext, PadLayout> = {
 export const PAD_MAP = PAD_LAYOUTS.foot.buttons;
 let currentCtx: PadContext = 'foot';
 export function setPadContext(c: PadContext) { currentCtx = c; }
-export function getPadContext(): PadContext { return currentCtx; }
 // ---- player rebinds (Settings > Input > Controller buttons) and the connected pad's family (labels) ----
 let overrides: PadOverrides = {};
 let mergedCache: Partial<Record<PadContext, Partial<Record<Action, number[]>>>> = {};
@@ -130,7 +129,6 @@ export function padActive(p: PadState): boolean {
 // ---- prompt glyphs: on a controller, every "E  Do the thing" prompt shows the pad button for that action instead ----
 let promptSrc: 'kbm' | 'pad' = 'kbm';
 export function setPromptSource(s: 'kbm' | 'pad') { promptSrc = s; }
-export function promptSource(): 'kbm' | 'pad' { return promptSrc; }
 const PROMPT_FIRST: Action[] = ['interact', 'enter', 'orders', 'reload', 'jump', 'crouch', 'map', 'wheel'];
 function capOf(code: string): string { return code.replace(/^Key/, '').replace(/^Digit/, '').toUpperCase(); }
 /** The cap for a prompt's key: the keyboard label as given, or (playing on a pad) the button bound to the same action. */

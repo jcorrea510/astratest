@@ -18,7 +18,6 @@ const UP = { x: 0, y: 1, z: 0 };
 const G = 20;
 /** Global grip multiplier (kept for tuning from the console). */
 export let GRIP = 1;
-export function setGripScale(g: number) { GRIP = g; }
 /** Driving assists: arcade (default, forgiving ~1.5 g grip) or realistic (~0.9 g sedans, strong weight transfer). */
 export let REALISTIC = false;
 export const REALISTIC_GRIP = 0.58;

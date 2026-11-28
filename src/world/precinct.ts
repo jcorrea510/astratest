@@ -5,7 +5,7 @@
  */
 import * as THREE from 'three';
 import type { Physics } from '../core/physics';
-import { type Chunked, type TrimBuilder, T_STONE, T_METAL, T_PAINT, T_GLASS, T_GLOW, T_ROUGH } from './builders';
+import { type Chunked, type TrimBuilder, T_STONE, T_METAL, T_PAINT, T_GLASS, T_GLOW } from './builders';
 import { helipadPad } from './expansion';
 import { POLICE_STATION as PS } from '../game/places';
 
@@ -159,5 +159,4 @@ export function buildPrecinct(o: { root: THREE.Object3D; physics: Physics; trim:
   for (const dx of [-4.5, 4.5]) for (const dz of [-4, 4]) tb.box(cx + 6 + dx, Hp + 0.5, cz + dz, 0.25, 1, 0.25, 0, C('#55595c'), T_METAL);
   physics.addStaticBox(cx + 6, Hp + 1.05, cz, 5.2, 0.13, 4.8);
   helipadPad(tb, physics, cx + 6, Hp + 1.18, cz, 'Metro Police roof helipad', o.helipads, 4.7);
-  void T_ROUGH;
 }

@@ -34,4 +34,3 @@ export function rumble(strength: number, ms = 120, now = performance.now()): boo
   } catch { /* blocked by permissions policy */ }
   return false;
 }
-export function resetRumble() { state.until = 0; state.strength = 0; }

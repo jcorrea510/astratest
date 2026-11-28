@@ -6,12 +6,6 @@ import * as THREE from 'three';
 import type { Physics } from '../core/physics';
 import { Chunked, TrimBuilder, T_METAL, T_STONE, T_PAINT, T_NIGHTGLOW } from './builders';
 
-export interface LandmarkSpec {
-  x: number;
-  z: number;
-  name: string;
-  subtitle: string;
-}
 
 /**
  * Adds iconic landmarks & overhead highway gantries across Port Meridian.

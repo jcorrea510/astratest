@@ -4,7 +4,6 @@ export const M_TO_FT = 3.280840;
 export const M_PER_MILE = 1609.344;
 
 export const mph = (mps: number): number => mps * MPS_TO_MPH;
-export const mpsFromMph = (v: number): number => v / MPS_TO_MPH;
 export const miles = (m: number): number => m / M_PER_MILE;
 export const feet = (m: number): number => m * M_TO_FT;
 

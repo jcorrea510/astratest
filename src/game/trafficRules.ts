@@ -174,8 +174,6 @@ export function oncomingConflict(ox: number, oz: number, ofx: number, ofz: numbe
 }
 /** Seconds of gap a left-turner needs before oncoming traffic arrives (was 4.5: they cut across too often). */
 export const LEFT_GAP = 5.5;
-export function oncomingRange(): number { return 90;
-}
 /** A car must not appear inside the dilemma zone of a signal: near a stop line (<70 m) the light has to stay green for the next 5 s. */
 export function spawnSafeAtSignal(now: 'green' | 'yellow' | 'red', in5s: 'green' | 'yellow' | 'red', dStop: number): boolean {
   return dStop > 70 || (now === 'green' && in5s === 'green');

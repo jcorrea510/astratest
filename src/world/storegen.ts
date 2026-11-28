@@ -16,7 +16,6 @@ const ROSTER: { kind: StoreKind; color: string; cash: [number, number]; names: s
   { kind: 'barber', color: '#b5322e', cash: [200, 350], names: ['Sharp Edge Barbers', 'Clip Joint', 'Old Town Barber', 'Fade Factory', 'Wall Clock Barbers'] },
   { kind: 'bank', color: '#1d3a5c', cash: [1800, 3000], names: ['Meridian Savings Branch', 'Anchor Trust Bank', 'Harbor Credit Union', 'Cobalt Savings', 'Anchor Row Savings', 'Exchange Place Trust'] },
 ];
-export const GENERATED_STORE_TARGET = ROSTER.reduce((n, r) => n + r.names.length, 0);
 
 export function genStores(lots: Lot[], blocks: Block[], rng: Rng): Store[] {
   const base = STORES.filter(s => !s.generated);

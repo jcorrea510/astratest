@@ -3,11 +3,6 @@ dist/
 test-results/
 playwright-report/
 *.log
-test-results/
-.shot*
-.gameshot*
-.citydbg.mjs
-.cityshots.mjs
 dist-local/
 tests/e2e/tmp/
 ios/MeridianAfterglow/game/*
@@ -15,3 +10,5 @@ ios/MeridianAfterglow/game/*
 build/
 xcuserdata/
 .claude/worktrees/
+# scratch probe scripts in the repo root
+/.*.mjs

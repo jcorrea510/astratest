@@ -82,7 +82,6 @@ function bake(base: BodyBase, low: THREE.BufferGeometry, sex: Sex): { tex: THREE
   mixer.stopAllAction(); mixer.uncacheRoot(model); sm.skeleton.dispose();
   const tex = new THREE.DataTexture(data, V, F * 2, THREE.RGBAFormat, THREE.FloatType);
   tex.minFilter = tex.magFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.needsUpdate = true;
-  void sex;
   return { tex, cycle: walk.duration };
 }
 
