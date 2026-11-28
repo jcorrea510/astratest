@@ -62,7 +62,6 @@ export function planStreetscape(city: CityMap, density: number, taken: Taken[], 
 
 function planBlock(b: Block, city: CityMap, density: number, grid: Grid, out: Piece[], roadAt: (ax: 'x' | 'z', f: number) => Road | undefined) {
   const r = new Rng(b.id * 131 + 11);
-  void city;
   const edges = [
     { ax: 'x' as const, fixed: b.z0, from: b.x0, to: b.x1, nx: 0, nz: -1 }, { ax: 'x' as const, fixed: b.z1, from: b.x0, to: b.x1, nx: 0, nz: 1 },
     { ax: 'z' as const, fixed: b.x0, from: b.z0, to: b.z1, nx: -1, nz: 0 }, { ax: 'z' as const, fixed: b.x1, from: b.z0, to: b.z1, nx: 1, nz: 0 },

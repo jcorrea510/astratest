@@ -15,7 +15,6 @@ const BASE: Record<Kind, string> = {
   arms: '#ee9a72', bank: '#e8c15a', barber: '#e3a9c8', clothing: '#b4a8ec', garage: '#8fbbdc', vehicle: '#dfe3e8', collectible: '#f3d9ad',
   ramp: '#ffb84d', landmark: '#ffe29a', enemy: '#ff5a4e', police: '#6fb6ff',
 };
-export const BLIP_BASE_COLORS = BASE;
 /** Overrides per mode, picked to stay apart in that kind of colour vision (blue / orange / white axis for red-green types, red / cyan for blue-yellow). */
 const OVERRIDES: Record<Exclude<ColorblindMode, 'off'>, Partial<Record<Kind, string>>> = {
   deuteranopia: { police: '#4aa8ff', enemy: '#ffb000', target: '#ffb000', shop: '#9fd8ff', mission: '#fff0a8', ramp: '#ffd066', landmark: '#ffffff' },

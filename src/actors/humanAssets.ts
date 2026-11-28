@@ -580,10 +580,10 @@ export function extrasGeometries(base: BodyBase, assets: HumanAssets, look: Full
   }
   const fs = SCAN_FACIAL[look.facial];
   if (fs) add(cached(`scan|${look.facial}`, () => scanGeometry(base, assets.hair.get(fs)!, look.facial, false)), 'scan');
-  add(extrasPart(base, assets, look, `${look.hairStyle}|${look.hatStyle}|${look.topStyle}|${look.bottomStyle}`), 'misc');
+  add(extrasPart(base, look, `${look.hairStyle}|${look.hatStyle}|${look.topStyle}|${look.bottomStyle}`), 'misc');
   return out;
 }
-function extrasPart(base: BodyBase, _assets: HumanAssets, look: FullLook, key: string): THREE.BufferGeometry | null {
+function extrasPart(base: BodyBase, look: FullLook, key: string): THREE.BufferGeometry | null {
   const hat = look.hatStyle, hairS = look.hairStyle;
   if (base.extras.has(key)) return base.extras.get(key)!;
   const parts: Part[] = [];

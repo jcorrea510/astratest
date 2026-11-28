@@ -1,7 +1,7 @@
 /** The Flatiron: a wedge-shaped tower on the sharp tip of a Broadway triangle block (3 facade walls, cornices, a convex collider). */
 import * as THREE from 'three';
 import { RAPIER, groups, G_STATIC, ALL } from '../core/physics';
-import { ROOF, SOLID, T_STONE, type WallSpec } from './builders';
+import { ROOF, T_STONE, type WallSpec } from './builders';
 import type { BuildCtx } from './buildings';
 import { CURB_HEIGHT } from './citymap';
 import { flatironFootprint } from './broadway';
@@ -37,7 +37,6 @@ export function buildFlatiron(ctx: BuildCtx) {
   const roof = { ...ROOF, seed: 77 };
   const uv = [0, 0, 1, 0, 1, 1, 0, 1];
   if (n.y >= 0) fb.quad(r[0], r[1], r[2], r[3], uv, new THREE.Color('#5f5c58'), roof); else fb.quad(r[0], r[2], r[1], r[1], uv, new THREE.Color('#5f5c58'), roof);
-  void SOLID;
   const verts = new Float32Array(pts.flatMap(p => [p.x, 0, p.z, p.x, top, p.z]));
   const desc = RAPIER.ColliderDesc.convexHull(verts);
   if (desc) ctx.physics.tag(ctx.physics.world.createCollider(desc.setFriction(0.7).setCollisionGroups(groups(G_STATIC, ALL))), { kind: 'static' });

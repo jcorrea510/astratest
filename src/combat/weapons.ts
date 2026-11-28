@@ -138,7 +138,6 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
 export const WEAPON_ORDER: WeaponId[] = ['fists', 'knife', 'bat', 'compact', 'pistol', 'heavyPistol', 'revolver', 'machinePistol', 'compactSmg', 'smg', 'sawnoff', 'shotgun', 'autoShotgun',
   'carbine', 'rifle', 'battleRifle', 'marksman', 'sniper', 'lmg', 'grenadeLauncher', 'rpg', 'grenade', 'molotov'];
 export const isWeaponId = (s: unknown): s is WeaponId => typeof s === 'string' && s in WEAPONS;
-export const isThrowable = (w: WeaponDef) => w.cat === 'throw';
 
 /** Damage multiplier at distance d (metres). */
 export function falloffAt(w: WeaponDef, d: number): number {

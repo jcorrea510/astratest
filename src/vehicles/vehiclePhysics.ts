@@ -18,7 +18,6 @@ const UP = { x: 0, y: 1, z: 0 };
 const G = 20;
 /** Global grip multiplier (kept for tuning from the console). */
 export let GRIP = 1;
-export function setGripScale(g: number) { GRIP = g; }
 /** Driving assists: arcade (default, forgiving ~1.5 g grip) or realistic (~0.9 g sedans, strong weight transfer). */
 export let REALISTIC = false;
 export const REALISTIC_GRIP = 0.58;
@@ -64,6 +63,25 @@ export function normalImpactMetrics(preVx: number, preVz: number, postVx: number
   const sinA = preSpeed > 0.5 ? clamp(vInto / preSpeed, 0, 1) : 1;
   const angleDeg = Math.asin(sinA) * (180 / Math.PI);
   return { normalSpeed, angleDeg, preSpeed };
+}
+/** True when a contact manifold really touches: at least one contact point no further apart than `slop` metres. */
+export function manifoldTouches(numContacts: number, firstDist: number, slop = 0.02): boolean {
+  return numContacts > 0 && firstDist <= slop;
+}
+/** A collider on no body or on a fixed body (world geometry), not a moving one (ragdoll, debris, another car). */
+function isFixedCollider(c: RAPIER.Collider): boolean {
+  const b = c.parent();
+  return !b || b.isFixed();
+}
+/** Height above the road (m) from which a contact counts as a wall even on its rounded top edge (kerbs are ~0.15-0.25 m). */
+export const WALL_EDGE_HEIGHT = 0.32;
+/**
+ * Is a chassis contact a wall / barrier? `ny`, `hLen`: vertical and horizontal parts of the unit contact normal;
+ * `contactY`: contact height; `groundY`: road height under the wheels (NaN when unknown).
+ */
+export function isWallContact(ny: number, hLen: number, contactY: number, groundY: number): boolean {
+  if (hLen >= 0.72 && Math.abs(ny) <= 0.65) return true;
+  return hLen >= 0.3 && Number.isFinite(groundY) && contactY - groundY > WALL_EDGE_HEIGHT;
 }
 /** Tangential deceleration (m/s²) applied while scraping a solid wall/barrier (sheds ~20-25% speed/s). */
 export function wallScrapeDecel(absTanSpeed: number): number {
@@ -131,23 +149,27 @@ export class VehiclePhysics {
   private wheelBase: number;
   private comLocalY: number;
   private wallNx = 0; private wallNz = 0; private wallScore = 0;
+  /** lowest wheel contact height last step (the road under the car; the rear wheels stay on it while the nose climbs) */
+  private groundY = NaN;
   private wallContactT = 0; private scrapeDmgCool = 0; private lastRoadY = 0; private hasRoadY = false;
   private v: V3 = { x: 0, y: 0, z: 0 }; private t1: V3 = { x: 0, y: 0, z: 0 }; private t2: V3 = { x: 0, y: 0, z: 0 };
   private _scanX = 0; private _scanY = 0; private _scanZ = 0;
   private readonly _onManifold = (m: RAPIER.TempContactManifold, flipped: boolean) => {
+    // Rapier also reports pairs whose bounding boxes merely overlap (no contact points): those are not a wall.
+    if (!manifoldTouches(m.numContacts(), m.numContacts() > 0 ? m.contactDist(0) : Infinity)) return;
     const n = m.normal();
     const s = flipped ? -1 : 1;
     const ny = n.y * s;
     let nx = n.x * s, nz = n.z * s;
     const hLen = Math.hypot(nx, nz);
-    // Lateral wall/barrier contact: predominantly horizontal normal (excludes road deck / flat terrain).
-    if (hLen < 0.72 || Math.abs(ny) > 0.65) return;
+    if (hLen < 0.3) return;
+    if (m.numSolverContacts() === 0) return;
+    const sp = m.solverContactPoint(0);
+    const px = sp.x, py = sp.y, pz = sp.z;
+    // A wall: a mostly horizontal normal, or the top edge of anything well above kerb height (a median barrier the rounded
+    // bumper would otherwise ride up like a kerb). Road decks, terrain and kerbs don't count.
+    if (!isWallContact(ny, hLen, py, this.groundY)) return;
     nx /= hLen; nz /= hLen;
-    let px = this._scanX - nx * this.layout.half[0], py = this._scanY, pz = this._scanZ - nz * this.layout.half[2];
-    if (m.numSolverContacts() > 0) {
-      const sp = m.solverContactPoint(0);
-      px = sp.x; py = sp.y; pz = sp.z;
-    }
     // Orient normal from the wall towards the vehicle centre.
     const toCar = (this._scanX - px) * nx + (this._scanZ - pz) * nz;
     if (toCar < 0) { nx = -nx; nz = -nz; }
@@ -162,7 +184,7 @@ export class VehiclePhysics {
   };
   private readonly _onPair = (other: RAPIER.Collider) => {
     const meta = this.physics.tagOf(other);
-    if (meta && meta.kind !== 'static' && meta.kind !== 'prop') return;
+    if (meta ? meta.kind !== 'static' && meta.kind !== 'prop' : !isFixedCollider(other)) return; // untagged: only fixed world geometry
     this.physics.world.contactPair(this.collider, other, this._onManifold);
   };
 
@@ -331,8 +353,9 @@ export class VehiclePhysics {
     }
     c.updateVehicle(dt, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, groups(0xffff, G_STATIC | G_PROP));
 
-    let contacts = 0;
-    for (let i = 0; i < this.wheelLocal.length; i++) if (c.wheelIsInContact(i)) contacts++;
+    let contacts = 0, lowY = Infinity;
+    for (let i = 0; i < this.wheelLocal.length; i++) if (c.wheelIsInContact(i)) { contacts++; const P = c.wheelContactPoint(i); if (P && P.y < lowY) lowY = P.y; }
+    this.groundY = contacts > 0 ? lowY : NaN;
     const wasGrounded = this.grounded;
     this.grounded = contacts >= 2;
     const com = body.worldCom();
@@ -665,7 +688,7 @@ export class VehiclePhysics {
         if (hd > 1e-3 && preSpeed > 1) {
           const nx = dx / hd, nz = dz / hd; // points from obstacle towards car (same as velocity change)
           const m = normalImpactMetrics(this.lastVel.x, this.lastVel.z, v.x, v.z, nx, nz);
-          this.impactNormal = Math.max(m.normalSpeed, dv);
+          this.impactNormal = Math.min(dv, m.normalSpeed); // the velocity change is the severity: dv's own direction says nothing about the pre-impact speed
           this.impactAngleDeg = m.angleDeg;
         } else {
           this.impactNormal = dv;
@@ -710,7 +733,7 @@ export class VehiclePhysics {
     this.body.setLinvel({ x: 0, y: 0, z: 0 }, true); this.body.setAngvel({ x: 0, y: 0, z: 0 }, true);
     this.lastVel = { x: 0, y: 0, z: 0 };
     this.drift = 0; this.hb = 0; this.hbRelease = 0; this.steerIn = 0; this.steer = 0;
-    this.wallContact = false; this.scrapeActive = false; this.scrapeIntensity = 0; this.wallContactT = 0; this.scrapeDmgCool = 0; this.hasRoadY = false;
+    this.wallContact = false; this.scrapeActive = false; this.scrapeIntensity = 0; this.wallContactT = 0; this.scrapeDmgCool = 0; this.hasRoadY = false; this.groundY = NaN;
     this.capturePrev();
   }
   /** Zero-mass convex proxies shaped like the hood / cabin that only ragdolls touch (the plain box would make people ride on the roof line). */

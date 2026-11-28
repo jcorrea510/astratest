@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-11-28: Driving feel and crashes
+
+- Scraping a wall or barrier now slows the car, throws sparks and makes a grinding sound, and the car no longer climbs
+  the barrier. A glancing scrape does little damage; a head-on hit still does a lot.
+- Keyboard steering builds up gradually (a tap is a small correction); gamepad steering stays direct.
+- Car bodies dive under braking and lean in corners, more for SUVs and vans, less for sports cars.
+- Supercars accelerate and brake more believably.
+- Head-on crashes at 45 mph or more shatter the windscreen and kick the camera; NPC drivers can die with the horn stuck
+  on, and with Blood & gore on, drivers can go through the windscreen above 70 mph.
+- Fixed: cars crawling on some diagonal streets, small taps at speed counting as huge crashes, and driving head-on into
+  the bridge median launching the car over it.
+- Traffic: left-turning cars caught creeping into the junction now stop for the red, and buses keep a proper gap to
+  the bus ahead instead of nudging it through the light.
+
 ## 2026-11-27: Firefights, landmarks and the full-screen map
 
 - Foot movement, shooting and large firefights overhauled: tighter sprinting and turning, a tactical combat roll with evasion

@@ -4,7 +4,7 @@ import type { MinimapBlip } from './contracts';
 import { WEAPON_PATHS } from './icons';
 import { WEST, WEST_PLAZAS } from '../world/westside';
 import { Buildings3D } from './map3d';
-import { BLIP_BASE_COLORS, blipStyle, pageA11y } from './blipStyle';
+import { blipStyle, pageA11y } from './blipStyle';
 
 const BASE = '#0e1317';
 const BLOCK_BASE = '#1b2128';
@@ -220,7 +220,6 @@ function drawGlyph(ctx: CanvasRenderingContext2D, name: string, x: number, y: nu
   ctx.restore();
 }
 
-export const BLIP_COLORS: Record<MinimapBlip['kind'], string> = BLIP_BASE_COLORS;
 const INK = 'rgba(7,9,13,0.92)';
 
 /** POI badge: a dark disc with a hairline ring and a thin coloured glyph (reads as a map symbol, not a sticker). */

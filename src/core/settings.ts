@@ -1,5 +1,4 @@
 /** Player settings with presets and persistence. */
-import { defaultQualityFor } from '../render/perfPolicy';
 import { sanitizePadBindings, type PadOverrides } from './padBindings';
 export type QualityName = 'low' | 'medium' | 'high';
 export interface QualityPreset {
@@ -113,11 +112,6 @@ export function migrateBindings(b: Record<Action, string[]>, saved?: Partial<Rec
 }
 export function saveSettings(s: Settings, storage: Pick<Storage, 'setItem'> | null = safeStorage()) {
   try { storage?.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* storage may be unavailable (private mode); settings stay in memory */ }
-}
-export function detectDefaultQuality(): QualityName {
-  try {
-    return defaultQualityFor({ ua: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints || 0, cores: navigator.hardwareConcurrency ?? 8, memory: (navigator as Navigator & { deviceMemory?: number }).deviceMemory, dpr: window.devicePixelRatio || 1 });
-  } catch { return 'medium'; }
 }
 function clampNum(v: unknown, a: number, b: number, d: number) { return typeof v === 'number' && Number.isFinite(v) ? Math.min(b, Math.max(a, v)) : d; }
 export function safeStorage(): Storage | null { try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; } }

@@ -2,7 +2,6 @@
 import type { VehicleKind } from '../vehicles/specs';
 
 export type GameMode = 'regular' | 'sandbox';
-export const MODE_LABEL: Record<GameMode, string> = { regular: 'Regular', sandbox: 'Sandbox' };
 export const START_CASH: Record<GameMode, number> = { regular: 400, sandbox: 2500 };
 
 export function canUseSandbox(mode: GameMode): boolean { return mode === 'sandbox'; }

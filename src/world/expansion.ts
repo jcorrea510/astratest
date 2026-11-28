@@ -4,10 +4,9 @@
  * Airfield Road, the airfield (runway, apron, hangars, tower, helipads) and Fort Calder (fenced army compound).
  */
 import * as THREE from 'three';
-import { Rng } from '../core/rng';
 import { RAPIER, groups, G_STATIC, ALL, type Physics } from '../core/physics';
 import { type CityMap, type P3, pathHeightAt, groundRoadAt, CHANNEL, EAST_RIVER, AIRFIELD, LOOKOUT, CUL_DE_SAC_R, FREEWAY_Z, DECK_Y, LANE_WIDTH } from './citymap';
-import { Chunked, FacadeBuilder, TrimBuilder, SOLID, ROOF, type WallSpec, T_METAL, T_STONE, T_PAINT, T_NIGHTGLOW, T_GLOW } from './builders';
+import { Chunked, TrimBuilder, ROOF, type WallSpec, T_METAL, T_STONE, T_PAINT, T_NIGHTGLOW, T_GLOW } from './builders';
 import { type BuildCtx, type Helipad, house, warehouse } from './buildings';
 import type { ChunkInstancer } from './geometry';
 import { LAMP } from './props';
@@ -166,7 +165,6 @@ export function buildExpansion(
         const P = [[cx, y + 0.03, cz], [cx + Math.cos(a1) * R, y + 0.03, cz + Math.sin(a1) * R], [cx + Math.cos(a0) * R, y + 0.03, cz + Math.sin(a0) * R]];
         for (const v of P) { road.pos.push(...v); road.nor.push(0, 1, 0); road.uv.push(v[0] / 12, v[2] / 12); road.col.push(1, 1, 1); }
       }
-      void pts;
     } else {
       const tb = trim.at(j.x, j.z); const s = j.halfX * 2 + 1.2;
       const yy = p0.elevated ? y : y + 0.03; road.pos.push(j.x - j.halfX, yy, j.z + j.halfZ, j.x + j.halfX, yy, j.z + j.halfZ, j.x + j.halfX, yy, j.z - j.halfZ, j.x - j.halfX, yy, j.z + j.halfZ, j.x + j.halfX, yy, j.z - j.halfZ, j.x - j.halfX, yy, j.z - j.halfZ);
@@ -315,4 +313,3 @@ export function perimeterFence(trim: Chunked<TrimBuilder>, physics: Physics, x0:
     for (let k = 0; k <= n; k++) { const d = (k / n) * len; if (gates.some(g => g.side === s.side && Math.abs(((s.side === 'n' || s.side === 's') ? g.at - s.ax : g.at - s.az) - d) < g.w / 2)) continue; const x = s.ax + (s.bx - s.ax) * d / len, z = s.az + (s.bz - s.az) * d / len; trim.at(x, z).box(x, 1.4, z, 0.12, 2.8 + (razor ? 0.4 : 0), 0.12, 0, post, T_METAL); }
   }
 }
-void SOLID; void FacadeBuilder; void Rng;

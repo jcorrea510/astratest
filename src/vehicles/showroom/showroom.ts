@@ -43,7 +43,7 @@ const grid = q.has('grid') || q.has('kinds');
 const cols = num('cols', q.has('kinds') ? 2 : 5), gap = 12;
 kinds.forEach((k, i) => {
   const x = grid ? (i % cols) * gap : 0, z = grid ? Math.floor(i / cols) * gap : 0;
-  const v = new Vehicle(physics, k, null, x, 0.2, z, 0, null, num('paint', -1));
+  const v = new Vehicle(physics, k, x, 0.2, z, 0, num('paint', -1));
   v.persistent = q.has('lights'); v.headlights = q.has('lights'); v.siren = q.has('siren');
   scene.add(v.group); cars.push(v);
   if (q.has('doors')) v.doors.forEach((_, j) => v.setDoor(j, 1));

@@ -437,7 +437,7 @@ export class Combat {
           hits.push(info); continue;
         }
         const apply = (shotD: THREE.Vector3) => {
-          const res = this.hitPerson(c, shooter, wHit, zone, tr.t, shotD, end);
+          const res = this.hitPerson(c, shooter, wHit, zone, tr.t, shotD);
           this.particles.impact(end.x, end.y, end.z, -shotD.x, -shotD.y, -shotD.z, 'body', strength * (zone === 'head' ? 1.4 : 1));
           this.bloodHit(c, end, shotD, zone, strength, res.killed, w, tr.t, shooter);
           return res;
@@ -539,7 +539,7 @@ export class Combat {
   }
 
   /** Applies zone damage and the hit reaction. */
-  hitPerson(c: Character, from: Character, w: WeaponDef, zone: Zone, dist: number, dir: THREE.Vector3, at: THREE.Vector3): { killed: boolean; damage: number } {
+  hitPerson(c: Character, from: Character, w: WeaponDef, zone: Zone, dist: number, dir: THREE.Vector3): { killed: boolean; damage: number } {
     const vest = c.team === 'police';
     const zd = zoneDamage(w, zone, dist, { isPlayer: c.isPlayer, vest }, 0.97 + Math.random() * 0.06);
     const evadeMul = c.isPlayer && this.playerEvading?.() ? 0.45 : 1;
@@ -555,7 +555,6 @@ export class Combat {
     }
     if (w.knockback > 0 && !c.inVehicle) { const kb = w.knockback / Math.max(1, w.pellets * 0.6) * (killed ? 1.6 : 1); c.vel.x += dir.x * kb; c.vel.z += dir.z * kb; }
     if (killed && c.inVehicle) { const v = c.inVehicle as Vehicle; if (this.onOccupantKilled) this.onOccupantKilled(c, v); else slumpOccupant(c, v); }
-    void at;
     this.onHit?.(c, dmg, from, zone === 'head', killed, w, zone);
     return { killed, damage: dmg };
   }
@@ -698,7 +697,7 @@ export class Combat {
     const R = 8 * scale;
     for (const c of this.targets()) {
       if (!c.alive || !c.inVehicle) continue;
-      const v = c.inVehicle as Vehicle; if (v.position.distanceTo(at) < R * 0.5) this.hitPerson(c, by ?? c, w, 'torso', 0, this.v2.set(0, 1, 0), at);
+      const v = c.inVehicle as Vehicle; if (v.position.distanceTo(at) < R * 0.5) this.hitPerson(c, by ?? c, w, 'torso', 0, this.v2.set(0, 1, 0));
     }
     if (this.onExplosion) this.onExplosion(at, by, R);
     else for (const c of this.targets()) {

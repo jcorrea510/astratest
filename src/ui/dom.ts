@@ -7,12 +7,6 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, t
   return e;
 }
 
-/** Creates an element from trusted, static markup authored in this codebase. */
-export function fromHtml<T extends Element = HTMLElement>(markup: string): T {
-  const t = document.createElement('template');
-  t.innerHTML = markup.trim();
-  return t.content.firstElementChild as T;
-}
 
 export function button(cls: string, label: string, opts: { nav?: boolean; onClick?: () => void } = {}): HTMLButtonElement {
   const b = h('button', cls);

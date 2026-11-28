@@ -101,7 +101,7 @@ export function streetBuilding(ctx: BuildCtx, s: StreetBuildingSpec) {
 function streetBuildingBlock(ctx: BuildCtx, s: StreetBuildingSpec) {
   const r = new Rng(s.seed);
   const fb = ctx.fac.at(s.cx, s.cz), tb = ctx.trim.at(s.cx, s.cz), tf = fineAt(ctx, s.cx, s.cz);
-  const { L, c: cy, s: sy } = frame(s.cx, s.cz, s.yaw);
+  const { L } = frame(s.cx, s.cz, s.yaw);
   const H = s.base + s.groundH + s.floors * s.floorH;
   const top = H + 0.9;
   const upper: WallSpec = { kind: 2, seed: s.seed % 9973, cellW: s.cellW, cellH: s.floorH, winW: s.winW, winH: s.winH, sill: s.sill, mat: s.mat, originV: s.groundH, baseY: s.base, lit: s.lit, floors: s.floors };
@@ -233,7 +233,6 @@ function streetBuildingBlock(ctx: BuildCtx, s: StreetBuildingSpec) {
         const ax = x0 - dir * run / 2, bx = x0 + dir * run / 2;
         for (const oz of [hd + 0.3, hd + 0.85]) { const pa = L(ax, oz), pb = L(bx, oz); tf.beam(pa.x, y + 0.05, pa.z, pb.x, y + rise, pb.z, 0.05, 0.22, iron, T_IRON); }
         const pa = L(ax, hd + 0.58), pb = L(bx, hd + 0.58); tf.beam(pa.x, y + 0.95, pa.z, pb.x, y + rise + 0.95, pb.z, 0.04, 0.04, iron, T_IRON);
-        void cy; void sy;
       }
     }
     // drop ladder
@@ -304,7 +303,6 @@ export function rooftop(ctx: BuildCtx, tb: TrimBuilder, fb: FacadeBuilder, cx: n
   }
   // vent pipes
   for (let k = 0; k < 3; k++) { const q = free(0.8); const p = L(q.lx, q.lz); tf.cyl(p.x, H, p.z, 0.08, 0.08, 0.7, 6, C('#55585a'), T_METAL); }
-  void ctx;
 }
 
 export interface TowerSpec { cx: number; cz: number; w: number; d: number; base: number; height: number; seed: number; helipad: string | null; yaw?: number }
@@ -418,7 +416,6 @@ export function tower(ctx: BuildCtx, t: TowerSpec) {
   ctx.physics.addStaticBox(t.cx, t.base + podiumH / 2, t.cz, t.w / 2, podiumH / 2, t.d / 2, yaw);
   const sw = t.w - inset * 2, sd = t.d - inset * 2;
   ctx.physics.addStaticBox(t.cx, (t.base + podiumH + t.base + t.height) / 2, t.cz, sw / 2, (t.height - podiumH) / 2, sd / 2, yaw);
-  void L;
 }
 
 export interface HouseSpec { cx: number; cz: number; yaw: number; w: number; d: number; base: number; seed: number; lotW: number; lotD: number }

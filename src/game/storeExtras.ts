@@ -146,7 +146,7 @@ export class StoreExtras {
 
   // ---------- bank tellers ----------
   private tellers(k: Kiosk, dt: number, dist: number) {
-    void dt; const ex = k.ex, g = this.game, sh = k.shell!;
+    const ex = k.ex, g = this.game, sh = k.shell!;
     if (k.def.kind !== 'bank') return;
     ex.tellers = ex.tellers.filter(t => g.pop.npcs.includes(t));
     if (dist > 140) { for (const t of ex.tellers) { t.persistent = false; if (t.alive) t.brain = 'wander'; } ex.tellers = []; ex.tellersSpawned = false; if (ex.guard) { ex.guard.persistent = false; if (ex.guard.alive && ex.guard.brain === 'scripted') ex.guard.brain = 'wander'; ex.guard = null; } return; }

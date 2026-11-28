@@ -3,7 +3,6 @@ import { h } from './dom';
 
 /** Loading-screen stills: render shots of the city (src/ui/art/*.jpg, captured from the game). */
 const STILL_URLS: string[] = Object.values(import.meta.glob('./art/*.jpg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>);
-export function loadingStills(): string[] { return STILL_URLS.slice(); }
 
 /** WASTED / ARRESTED pacing in real seconds after the sequence starts (after the arrest animation, if any). */
 export const DEATH_TIMING = { card: 1.1, black: 4.7, respawn: 5.35, maxWait: 12 };
@@ -209,7 +208,7 @@ export function buildCredits(): { el: HTMLDivElement; scroller: HTMLDivElement; 
     scroller.appendChild(g);
   };
   sec('Meridian Afterglow', [['Design, code, art, audio', 'The Meridian Afterglow team'], ['City, story and brands', 'Original, fictional'], ['Built with', 'three.js, Rapier, Vite, TypeScript']]);
-  sec('Open assets (CC0)', [['City props', 'Kay Lousberg, KayKit City Builder Bits'], ['People and animation', 'Quaternius, Universal Base Characters and Animation Library'], ['Engine and tire audio', 'Kenney, Starter Kit Racing']]);
+  sec('Open assets (CC0)', [['People and animation', 'Quaternius, Universal Base Characters and Animation Library'], ['Engine and tire audio', 'Kenney, Starter Kit Racing'], ['Gunshot recordings', 'Freesound contributors (see CREDITS.md)']]);
   sec('Type', [['Barlow and Barlow Condensed', 'Jeremy Tribby, SIL Open Font License']]);
   sec('Thanks', [['Playtesting', 'Everyone who drove into the sea on purpose']]);
   panel.appendChild(scroller);

@@ -17,7 +17,6 @@ import type { Helicopter } from '../vehicles/helicopter';
 import type { Vehicle } from '../vehicles/vehicle';
 
 export type UnitKind = 'police' | 'fbi' | 'swat' | 'army' | 'tank';
-export const UNIT_KINDS: UnitKind[] = ['police', 'fbi', 'swat', 'army', 'tank'];
 
 /** How many vehicles of each kind a wanted level calls in (kept small for performance). */
 export function wantedUnits(heat: number): Record<UnitKind, number> {
@@ -364,7 +363,6 @@ export class Dispatch {
   }
 
   // ------------------------------------------------------------------------------------------------ foot orders
-  shout(_n: Npc, _line: 'cop' = 'cop') { /* NPC voices removed */ }
 
   // ------------------------------------------------------------------------------------------------ arrest
   get arresting() { return this.arrest !== null; }
@@ -463,7 +461,7 @@ export class Dispatch {
     if (!a.fromSet) { a.fromSet = true; a.from.copy(behind); this.drawWire(cop, player, false); ch.setSpeed(0); ch.setUpperMode('loco'); }
     const u = a.t - a.pre;
     // ~2.7 s: on the knees with hands up, officer steps in behind, takes both wrists, cuffs click, suspect led one step
-    if (u >= 0.05 && a.phase <= 1) { a.phase = 2; ph.stopAction('tased'); ph.setState('crouch'); ph.playAction('hands_up'); this.shout(cop); }
+    if (u >= 0.05 && a.phase <= 1) { a.phase = 2; ph.stopAction('tased'); ph.setState('crouch'); ph.playAction('hands_up'); }
     if (u >= 0.5 && a.phase === 2) { a.phase = 3; ph.setState('crouch'); }
     const k = THREE.MathUtils.smoothstep(u, 0.05, 1.1);
     const lead = THREE.MathUtils.smoothstep(u, 2.1, 2.6) * 0.7;

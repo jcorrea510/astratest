@@ -231,7 +231,3 @@ export function glide(p: AudioParam, t: number, from: number, to: number, dur: n
   p.setValueAtTime(Math.max(1, from), t); p.exponentialRampToValueAtTime(Math.max(1, to), t + Math.max(0.001, dur));
 }
 
-/** Disconnect a node graph once the final source ends (sources stopped earlier just end silently). */
-export function onEnd(src: AudioScheduledSourceNode, fn: () => void): void {
-  src.addEventListener('ended', fn, { once: true });
-}

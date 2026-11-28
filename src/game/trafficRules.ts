@@ -104,6 +104,19 @@ export function mayClearLeft(state: 'green' | 'yellow' | 'red', yellowLeft: numb
   return dStop < 2.5 && dStop > -BOX_EDGE + 0.5 && Math.abs(speed) < 2;
 }
 /**
+ * 28 Nov (traffic6 red-runners, all left turners): a committed turner held by oncoming cars crawled on at 1-2 m/s and, short
+ * of the box, kept its go once the red came (only a car under 1 m/s gave it up). Under this speed it stops within half a metre
+ * (the same line signalCap draws for a car past the bar), so short of the box it waits for the next green.
+ */
+export const LEFT_COMMIT_SPEED = 2.5;
+/**
+ * Following gap (m, centre to centre) behind a car ahead. 6.5 m suits two ordinary cars; longer bodies add their extra
+ * length (28 Nov, traffic6: a bus kept 6.5 m to the bus ahead, i.e. touched it, and shoved it over the line on red).
+ */
+export function followGap(speed: number, halfLen: number, otherHalfLen: number): number {
+  return 6.5 + Math.max(0, speed) * 0.4 + Math.max(0, halfLen + otherHalfLen - 5.2);
+}
+/**
  * A left turner may take the amber (mayClearLeft) and, once committed, finish the turn on red. Committed means over the line:
  * one still standing short of the box when the red comes (it was held by an oncoming car or a full exit) waits for the next green
  * (it used to keep its amber go and pull away on red seconds later, seen in the 60 s traffic check).
@@ -112,7 +125,7 @@ export function leftClearing(state: 'green' | 'yellow' | 'red', yellowLeft: numb
   if (state === 'green') return false;
   // still standing short of the box (27 Nov traffic6: a car or bus that stood with its centre past its stop point, on the
   // crosswalk, kept its amber go and pulled into the junction on red)
-  if (state === 'red' && dStop > -BOX_EDGE && Math.abs(speed) < 1) return false;
+  if (state === 'red' && dStop > -BOX_EDGE && Math.abs(speed) < LEFT_COMMIT_SPEED) return false;
   return committed || mayClearLeft(state, yellowLeft, dStop, speed);
 }
 /** An approaching car (stop line `dStop` ahead) that will halt for its own amber/red, so a clearing left turner may ignore it. */
@@ -161,8 +174,6 @@ export function oncomingConflict(ox: number, oz: number, ofx: number, ofz: numbe
 }
 /** Seconds of gap a left-turner needs before oncoming traffic arrives (was 4.5: they cut across too often). */
 export const LEFT_GAP = 5.5;
-export function oncomingRange(): number { return 90;
-}
 /** A car must not appear inside the dilemma zone of a signal: near a stop line (<70 m) the light has to stay green for the next 5 s. */
 export function spawnSafeAtSignal(now: 'green' | 'yellow' | 'red', in5s: 'green' | 'yellow' | 'red', dStop: number): boolean {
   return dStop > 70 || (now === 'green' && in5s === 'green');

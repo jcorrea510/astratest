@@ -27,7 +27,6 @@ export const GARAGE_PAINTS: [string, string][] = [
   ['#5c7c99', 'Slate Ice'],
 ];
 
-export const GARAGE_NAMES = BAYS.map(b => b.name);
 
 /** Repair price from the health fraction (1 = perfect): $0 when nothing to fix, else $60 + up to $440 by the damage. */
 export function repairPrice(healthFrac: number, lightsBroken = false): number {

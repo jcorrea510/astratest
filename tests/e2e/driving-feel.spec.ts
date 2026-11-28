@@ -61,8 +61,9 @@ test('D1 + D5: bridge median scrape resists climbing & sheds speed; >= 45 mph he
     g.vehicles.remove(v1);
     g.settings.cameraShake = 1;
     g.cam.shakeScale = 1;
-    g.player.place(420, 7.5, -478, 0);
-    const v2 = g.vehicles.spawn('sportsedan', 420, -478, Math.PI, -1, 7.6);
+    // 4 m of run-up: at z = -478 the nose (half length ~2.3 m) already sat inside the median (face at z ~ -479.7)
+    g.player.place(420, 7.5, -474, 0);
+    const v2 = g.vehicles.spawn('sportsedan', 420, -474, Math.PI, -1, 7.6);
     v2.persistent = true;
     g.seatPlayer(v2);
     for (let i = 0; i < 30; i++) g.frame(1 / 60, false);
@@ -71,8 +72,10 @@ test('D1 + D5: bridge median scrape resists climbing & sheds speed; >= 45 mph he
     v2.phys.setVelocity(0, 0, -23.5);
     let peakTrauma = 0;
     let peakPull = 0;
-    for (let i = 0; i < 20; i++) {
+    let maxRise2 = 0; const y2 = v2.position.y;
+    for (let i = 0; i < 30; i++) {
       g.frame(1 / 60, false);
+      maxRise2 = Math.max(maxRise2, v2.position.y - y2);
       peakTrauma = Math.max(peakTrauma, g.cam.trauma);
       peakPull = Math.max(peakPull, g.cam.crashPullOffset);
     }
@@ -80,7 +83,7 @@ test('D1 + D5: bridge median scrape resists climbing & sheds speed; >= 45 mph he
 
     return {
       d1: { restY, maxRise, minZ, scrapeSteps, speedAtContact, endSpeed, lossPerSec, hpLostFrac },
-      d5: { wsBroken: !!ws?.broken, peakTrauma, peakPull, hpFrac: v2.health / v2.spec.health },
+      d5: { wsBroken: !!ws?.broken, peakTrauma, peakPull, hpFrac: v2.health / v2.spec.health, maxRise2, z: v2.position.z },
     };
   });
 
@@ -97,6 +100,8 @@ test('D1 + D5: bridge median scrape resists climbing & sheds speed; >= 45 mph he
   expect(r.d5.peakTrauma).toBeGreaterThan(0.6);
   expect(r.d5.peakPull).toBeGreaterThan(0.5);
   expect(r.d5.hpFrac).toBeLessThan(0.75);
+  expect(r.d5.maxRise2).toBeLessThan(0.15); // stopped by the barrier, not launched up and over it
+  expect(r.d5.z).toBeGreaterThan(-479.7);
 
   clean(p);
 });

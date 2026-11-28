@@ -254,7 +254,7 @@ export class Vehicle {
   /** Set true on frames where a performance car triggers an upshift or throttle-lift exhaust backfire pop. */
   backfireTriggered = false;
 
-  constructor(physics: Physics, public kind: VehicleKind, _tpl: unknown, x: number, y: number, z: number, yaw: number, _atlas: unknown = null, paintIndex = -1) {
+  constructor(physics: Physics, public kind: VehicleKind, x: number, y: number, z: number, yaw: number, paintIndex = -1) {
     this.spec = VEHICLES[kind];
     this.bodySpringP = bodySpringParams(this.spec.cls, kind);
     const t = getTemplate(kind);

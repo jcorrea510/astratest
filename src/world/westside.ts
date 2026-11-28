@@ -183,5 +183,4 @@ export function genWestPeds(paths: PathRoad[], nodes: PedNode[], sidewalk: numbe
     if (bi >= 0) { link(bi, bj); for (let k = 0; k < nodes.length; k++) if (comp[k] === nc) comp[k] = 0; }
     nc++;
   }
-  void chains;
 }

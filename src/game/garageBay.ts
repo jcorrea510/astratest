@@ -41,7 +41,7 @@ export class GarageBays {
   onDone: (() => void) | null = null;
 
   constructor(private game: Game, private ui: GameUI, private host: GarageHost) {
-    game.camOverride = raw => this.shot(raw);
+    game.camOverride = () => this.shot();
   }
   get active() { return this.state !== 'idle'; }
   get menuOpen() { return this.state === 'menu'; }
@@ -184,7 +184,7 @@ export class GarageBays {
   }
 
   /** Low-angle cinematic showroom 3/4 sweep keeping the vehicle prominently framed on the left of the docked panel. */
-  private shot(_raw: number): boolean {
+  private shot(): boolean {
     if (this.state === 'idle' || this.bay < 0) return false;
     const g = this.game, cam = g.renderer.camera, b = BAYS[this.bay], y0 = 0.18;
     const sweep = Math.sin(this.clock * 0.28);

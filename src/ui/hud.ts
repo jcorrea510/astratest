@@ -1,5 +1,4 @@
 /** In-game HUD. update() runs every frame and only touches the DOM when a value changes. */
-import type { CityMap } from '../world/citymap';
 import { BUILD } from '../build';
 import { MPS_TO_MPH } from '../core/units';
 import type { HudState, WeaponIcon } from './contracts';
@@ -118,7 +117,7 @@ export class Hud {
   private reduced = prefersReducedMotion();
   private started = false;
 
-  constructor(_city: CityMap, painter: CityPainter) {
+  constructor(painter: CityPainter) {
     this.el = h('div', 'ma-hud');
 
     // Top centre: radio station popup

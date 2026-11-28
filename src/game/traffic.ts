@@ -14,7 +14,7 @@ import { SpatialGrid } from './spatialGrid';
 import type { Look } from '../actors/human';
 import { carActivity } from './schedule';
 import { COP_LOOK } from './dispatch';
-import { aiPedal, stopBack, curbShift, yieldsToSiren, signalCap, skipSignalNearTarget, stopSignCap, spawnSafeAtSignal, stopSpeed, turnSide, oncomingConflict, arrivalTime, lineStop, BOX_EDGE, leftClearing, willStopForSignal, LEFT_PATIENCE, ViolationMonitor, type Violation, type LaneProbe } from './trafficRules';
+import { aiPedal, stopBack, curbShift, yieldsToSiren, signalCap, skipSignalNearTarget, stopSignCap, spawnSafeAtSignal, stopSpeed, turnSide, oncomingConflict, arrivalTime, lineStop, BOX_EDGE, leftClearing, LEFT_COMMIT_SPEED, followGap, willStopForSignal, LEFT_PATIENCE, ViolationMonitor, type Violation, type LaneProbe } from './trafficRules';
 export type { Violation, ViolationKind } from './trafficRules';
 
 export type DriveMode = 'cruise' | 'flee' | 'pursuit' | 'park' | 'goto';
@@ -391,7 +391,7 @@ export class Traffic {
         const leftTurn = car.nextChoice !== undefined && this.turnOf(car.nextChoice) === 1, yl = yellowLeft(inter, laneSigAxis(car.lane), t);
         // Round 13 (owner: left-lane cars not going): the first left turner takes the amber to turn once oncoming traffic is
         // stopping (it used to get 0.8 s of amber and sat through cycles); once started it is committed
-        if (car.clearGo !== undefined && (car.clearGo !== car.lane.id || (st === 'red' && dStop > -BOX_EDGE && Math.abs(speed) < 1))) car.clearGo = undefined;
+        if (car.clearGo !== undefined && (car.clearGo !== car.lane.id || (st === 'red' && dStop > -BOX_EDGE && Math.abs(speed) < LEFT_COMMIT_SPEED))) car.clearGo = undefined;
         const clearing = leftTurn && leftClearing(st, yl, dStop, speed, car.clearGo === car.lane.id);
         const sneak = clearing;
         const cap = sneak ? Infinity : signalCap(st, dStop, Math.max(0, speed), leftTurn ? 0 : yl);
@@ -439,7 +439,7 @@ export class Traffic {
           if (full && (car.boxWait ?? 0) < 10) { car.boxWait = (car.boxWait ?? 0) + (Math.abs(speed) < 0.5 ? dt : 0); targetSpeed = Math.min(targetSpeed, lineStop(dS)); legit = true; }
         } else car.boxWait = 0;
       }
-      if (car.mode === 'cruise' && !car.persistent) { targetSpeed = this.curbStops(car, dt, targetSpeed, f, t); if ((car.stopT ?? 0) > 0 || car.stopPlan) legit = true; }
+      if (car.mode === 'cruise' && !car.persistent) { targetSpeed = this.curbStops(car, dt, targetSpeed, f); if ((car.stopT ?? 0) > 0 || car.stopPlan) legit = true; }
       // Following distance / obstacles ahead
       let blockDist = Infinity, blocker: 'car' | 'person' | null = null, blockerV: Vehicle | null = null, blockerLat = 0;
       const check = (ox: number, oz: number, radius: number, kind: 'car' | 'person', ov: Vehicle | null = null, latOff = 0) => {
@@ -471,7 +471,7 @@ export class Traffic {
       const nNear = this.nNear; nNear.length = 0; this.nGrid.query(pos.x, pos.z, Math.max(26, speed * 1.8) + 6, nNear);
       for (let ni = 0; ni < nNear.length; ni++) { const n = nNear[ni]; check(n.pos.x, n.pos.z, 1.7, 'person'); }
       if (blockDist < Infinity && !(car.mode === 'pursuit' && car.ram)) {
-        const gap = blocker === 'car' ? 6.5 + Math.max(0, speed) * 0.4 : 5.5;
+        const gap = blocker === 'car' ? followGap(speed, v.phys.layout.half[2], (blockerV as Vehicle | null)?.phys.layout.half[2] ?? 2.3) : 5.5;
         targetSpeed = Math.min(targetSpeed, Math.max(0, (blockDist - gap) * 0.8));
         // A stopped car nobody in traffic is driving (parked, abandoned, wrecked, or the player waiting) never moves on its own:
         // after a few seconds, pull out and pass it.
@@ -557,7 +557,7 @@ export class Traffic {
     this.hitLatch = false;
   }
   /** Taxis hail-and-drop, delivery vans double-park with hazards. Returns the (possibly reduced) target speed. */
-  private curbStops(car: AiCar, dt: number, ts: number, f: { x: number; z: number }, t: number): number {
+  private curbStops(car: AiCar, dt: number, ts: number, f: { x: number; z: number }): number {
     const v = car.v, lane = car.lane, kind = v.kind;
     if ((car.stopT ?? 0) > 0) {
       car.stopT = (car.stopT ?? 0) - dt; v.hazard = car.stopPlan?.kind === 'deliver';
@@ -607,7 +607,7 @@ export class Traffic {
         this.pop.runner.endAct(n); n.brain = 'wander'; n.activity = 'taxi'; n.destPt = new THREE.Vector3(p.x, n.pos.y, p.z); n.stateT = 0;
         car.stopT = 16;
       } else { car.stopPlan = null; return ts; }
-      void t; return 0;
+      return 0;
     }
     return Math.min(ts, Math.max(0, dist - 0.8) * 0.75);
   }

@@ -23,7 +23,6 @@ export function bwDist(x: number, z: number): number {
   const t = Math.max(0, Math.min(1, ((x - a.x) * vx + (z - a.z) * vz) / l2));
   return Math.hypot(x - a.x - vx * t, z - a.z - vz * t);
 }
-export interface Tri { p: [V2, V2, V2] }
 /** The two triangles of a cut block (north-east and south-west of the channel), counter-clockwise for the slab builder. */
 export function diagTriangles(x0: number, z0: number, x1: number, z1: number): { ne: V2[]; sw: V2[] } {
   const k = BROADWAY.channel * Math.SQRT2;

@@ -24,7 +24,6 @@ import { buildGarages } from './garageBuild';
 import { buildLandmarks } from './landmarks';
 import { BAYS, bayRect, nearBayDriveway } from '../game/bays';
 import type { Physics } from '../core/physics';
-import type { Assets } from './assets';
 import {
   type CityMap, type Lot, type Block, AVENUES, STREETS, ISLAND_LEFT, WEST_RIVER, MAINLAND_Z1, lanesForStreet, CURB_HEIGHT, SIDEWALK, LANE_WIDTH, COAST_Z, HARBOR_X, WATER_LEVEL, SEABED_Y, SEA_EDGE_X, SEA_EDGE_Z, halfWidth,
 } from './citymap';
@@ -101,7 +100,7 @@ function surfaceMat(s: Surface, repeat: number, opts: THREE.MeshStandardMaterial
   return addMacroVariation(m, macro, 0.011, key, grain);
 }
 
-export function buildCity(scene: THREE.Scene, physics: Physics, _assets: Assets, city: CityMap): CityVisuals {
+export function buildCity(scene: THREE.Scene, physics: Physics, city: CityMap): CityVisuals {
   const root = new THREE.Group(); root.name = 'city'; scene.add(root);
   const C = (h: string) => new THREE.Color(h);
   const chunkMeshes: THREE.Object3D[] = [];
@@ -723,7 +722,6 @@ export function buildCity(scene: THREE.Scene, physics: Physics, _assets: Assets,
 
   // Visible city edge: guardrail along the boundary walls with a tree line beyond.
   {
-    const tb = trim.at(minX, minZ);
     const railC = C('#c8c2b4'), postC = C('#5e5a55');
     const edgeX = minX - 5.2, edgeZ = minZ - 5.2;
     for (let x = edgeX; x < maxX + 2; x += 3) if (!nearPath(x, edgeZ, 2)) trim.at(x, edgeZ).box(x, 0.45, edgeZ, 0.16, 0.9, 0.16, 0, postC, T_METAL);
@@ -743,7 +741,6 @@ export function buildCity(scene: THREE.Scene, physics: Physics, _assets: Assets,
       const len = maxX + 2 - runStart;
       physics.addStaticBox(runStart + len / 2, 0.55, edgeZ + 0.06, len / 2, 0.55, 0.22);
     }
-    void tb;
     const tr = new Rng(77);
     for (let x = edgeX + 4; x < maxX; x += tr.range(5, 9)) {
       const k = tr.int(0, 3), z = edgeZ - tr.range(6, 22), s = tr.range(1.1, 1.7);
@@ -845,7 +842,6 @@ export function buildCity(scene: THREE.Scene, physics: Physics, _assets: Assets,
   if (bg.length) { const bm = new THREE.Mesh(mergeGeoms(bg), bbMat); root.add(bm); }
   chunkMeshes.push(...props.build(root).map(m => { m.userData.small = true; return m; }));
   trees.build(root);
-  void T_PAINT; void T_NIGHTGLOW;
   root.add(worldGlass.finishOverlay());
   gpuOnlyAfterUpload(root); // Round 11 (memory): the city's vertex arrays leave the JS heap once on the GPU
   return { root, lampHeads, signalHeads, signalLamps, pedSignals, chunkMeshes, treeLod: trees, ferris, water, helipads, breakables };

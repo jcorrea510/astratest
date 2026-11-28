@@ -184,7 +184,7 @@ export class Game {
   async init(onProgress: (f: number, label: string) => void) {
     onProgress(0.05, 'Laying out streets');
     await tick();
-    this.visuals = buildCity(this.renderer.scene, this.physics, this.assets, this.city);
+    this.visuals = buildCity(this.renderer.scene, this.physics, this.city);
     // Freeze every static mesh under visuals.root (skipping the rotating Ferris wheel and its gondolas)
     const ferris = this.visuals.ferris;
     const freezeStatic = (o: THREE.Object3D) => {
@@ -216,7 +216,7 @@ export class Game {
     await tick();
     this.particles = new Particles(this.renderer.scene, this.renderer.quality.particles);
     this.skids = new SkidMarks(this.renderer.scene);
-    this.vehicles = new VehicleManager(this.renderer.scene, this.physics, this.assets, this.particles, this.skids, this.audio);
+    this.vehicles = new VehicleManager(this.renderer.scene, this.physics, this.particles, this.skids, this.audio);
     this.helis = new HeliManager(this.renderer.scene, this.physics, this.particles, this.audio);
     this.helis.init();
     this.carEntry = new CarEntry(this);

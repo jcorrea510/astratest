@@ -48,7 +48,7 @@ test('every kind of death ends flat on the ground and stays down (varied falls)'
       if (c.kind === 'melee') { ch.lastDamageFrom = g.player; ch.damage(1000, g.player, g.time); return; }
       const dv = new T(dir.x, 0, dir.z);
       if (c.kind === 'blast') { ch.lastHit = { zone: 'torso', dx: dir.x, dz: dir.z, power: 6, blast: true }; ch.damage(1000, g.player, g.time); }
-      else { ch.lastDamageFrom = g.player; g.combat.hitPerson(ch, g.player, { ...w, damage: 1000, knockback: 1 }, c.zone, 8, dv, ch.pos); }
+      else { ch.lastDamageFrom = g.player; g.combat.hitPerson(ch, g.player, { ...w, damage: 1000, knockback: 1 }, c.zone, 8, dv); }
     });
     // stray actions after death must not stand them up
     for (const n of npcs) { try { n.char.human.playAction('punch_jab'); n.char.human.playAction('stagger'); } catch { /* */ } }

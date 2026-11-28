@@ -14,7 +14,6 @@ export const PLACES = {
   precinct: { x: 40, z: 108, yaw: 0, name: 'Meridian PD' },
   dealer: { x: -300, z: 111.5, yaw: Math.PI, name: 'Redline Motors' },
 } satisfies Record<string, Place>;
-export type PlaceId = keyof typeof PLACES;
 /** Where the cars you own are parked: a row on the pavement along 1st St north of Redline Motors (facing east). */
 export const GARAGE_SLOTS: { x: number; z: number; yaw: number }[] = Array.from({ length: 8 }, (_, i) => ({ x: -338 + i * 6.2, z: 91.5, yaw: Math.PI / 2 }));
 

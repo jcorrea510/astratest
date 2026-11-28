@@ -262,9 +262,6 @@ export function sandSurface(): Surface {
   const S = 512;
   return surface(S, 1.5, (col, h, rough) => paintSand(S, col, h, rough));
 }
-/** Back-compat helpers returning only the albedo. */
-export function grassTexture(): THREE.Texture { return grassSurface().map; }
-export function sandTexture(): THREE.Texture { return sandSurface().map; }
 
 /**
  * World-space macro variation (breaks texture tiling) for ground materials using map uv in metres / tile.
@@ -410,7 +407,6 @@ export function signAtlas(): THREE.Texture {
 }
 function shade(hex: string, k: number) { const c = new THREE.Color(hex); if (k > 0) c.lerp(new THREE.Color(1, 1, 1), k); else c.multiplyScalar(1 + k); return `#${c.getHexString()}`; }
 
-export const BILLBOARD_COUNT = 8;
 /** Billboard posters (2 x 4 atlas) for invented Port Meridian brands — AAA editorial typography and lighting. */
 export function billboardAtlas(): THREE.Texture {
   const { c, g } = canvas(2048, 1024);

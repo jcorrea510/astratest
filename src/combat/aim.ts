@@ -44,7 +44,3 @@ export function coneSample(dir: V3, cone: number, u: number, v: number, out: V3,
 /** Angle (radians) between two unit vectors. */
 export function angleBetween(a: V3, b: V3): number { return Math.acos(Math.max(-1, Math.min(1, a.x * b.x + a.y * b.y + a.z * b.z))); }
 
-/** Ballistic launch for thrown / lobbed projectiles: velocity that leaves along `dir` at `speed`, with some loft. */
-export function throwVelocity(dir: V3, speed: number, loft: number, out: V3): V3 {
-  out.x = dir.x * speed; out.y = dir.y * speed + loft; out.z = dir.z * speed; return out;
-}

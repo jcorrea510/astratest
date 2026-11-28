@@ -2,13 +2,12 @@
 import * as THREE from 'three';
 import { addPooledLight, type LightPool } from '../render/lightPool';
 import type { Physics } from '../core/physics';
-import type { Assets } from '../world/assets';
 import { Vehicle, barStrobe } from '../vehicles/vehicle';
 import type { VehicleKind } from '../vehicles/specs';
 import { WATER_LEVEL } from '../world/citymap';
 import type { Particles, SkidMarks } from '../render/particles';
 import type { GameAudio, EngineVoice, LoopVoice } from '../ui/contracts';
-import { vehicleCrashDamage, CRASH_SEVERE_SPEED } from './impact';
+import { vehicleCrashDamage, CRASH_SEVERE_SPEED, crashRegistered } from './impact';
 
 export interface CrashEvent {
   vehicle: Vehicle;
@@ -39,6 +38,7 @@ export class VehicleManager {
   onExplode: ((v: Vehicle, at: THREE.Vector3) => void) | null = null;
   private engines = new Map<number, EngineVoice>();
   private skidVoice: LoopVoice | null = null;
+  private grindVoice: LoopVoice | null = null;
   private skidWas = false;
   private tmp = new THREE.Vector3();
   private sirenVoice: LoopVoice | null = null;
@@ -58,8 +58,7 @@ export class VehicleManager {
     } else if (this.sirenVoice) { this.sirenVoice.stop(); this.sirenVoice = null; }
   }
 
-  constructor(private scene: THREE.Scene, private physics: Physics, assets: Assets, private particles: Particles, private skids: SkidMarks, private audio: GameAudio) {
-    void assets;
+  constructor(private scene: THREE.Scene, private physics: Physics, private particles: Particles, private skids: SkidMarks, private audio: GameAudio) {
     // shattered windows: a burst of glass and the crunch
     Vehicle.onGlassCrack = (_v, _pane, at) => {
       this.particles.impact(at.x, at.y, at.z, 0, 0.1, 0, 'glass', 0.5);
@@ -72,7 +71,7 @@ export class VehicleManager {
     };
   }
   spawn(kind: VehicleKind, x: number, z: number, yaw: number, paintIndex = -1, y = 0.2): Vehicle {
-    const v = new Vehicle(this.physics, kind, null, x, y, z, yaw, null, paintIndex);
+    const v = new Vehicle(this.physics, kind, x, y, z, yaw, paintIndex);
     this.scene.add(v.group); this.list.push(v);
     return v;
   }
@@ -100,7 +99,7 @@ export class VehicleManager {
       const normalImp = v.phys.impactNormal;
       const angleDeg = v.phys.impactAngleDeg;
       const preSpeed = v.phys.impactPreSpeed;
-      if ((normalImp > 3.5 || (!v.phys.wallContact && imp > 4)) && !v.destroyed) {
+      if (crashRegistered(imp, normalImp, v.phys.wallContact) && !v.destroyed) {
         const d = v.phys.impactDir;
         const fwd = v.phys.forward();
         const frontDot = d.x * fwd.x + d.z * fwd.z;
@@ -239,6 +238,7 @@ export class VehicleManager {
     this.updateHeadlights(night, listener, playerVehicle, dt);
     this.updateBarLights(night, time, listener);
     this.updateSkidAudio(playerVehicle);
+    this.updateGrindAudio(playerVehicle);
     this.updatePlayerSiren(playerVehicle);
     if (camera) {
       this.projScreen.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -277,16 +277,14 @@ export class VehicleManager {
           }
         } else this.skids.end(id);
       }
-      // D1: continuous wall/barrier scrape sparks and metallic grind audio for as long as contact lasts
+      // D1: sparks for as long as a wall / barrier scrape lasts; the player's car also gets a looping grind (updateGrindAudio),
+      // other cars an occasional quiet scrape so a pile of them never machine-guns crash samples
       if (v.phys.scrapeActive && !v.destroyed && dist < 120) {
         const sp = v.phys.scrapePoint, si = v.phys.scrapeIntensity;
         if (v.group.visible) this.particles.sparks(sp.x, sp.y, sp.z, Math.ceil(2 + si * 6), 3 + si * 5);
-        v.scrapeAudioT -= dt;
-        if (v.scrapeAudioT <= 0) {
-          v.scrapeAudioT = 0.095;
-          const au = this.audio as unknown as { crash?: (i: number, p?: { x: number; y: number; z: number }) => void };
-          if (au.crash) au.crash(0.14 + si * 0.22, sp);
-          else this.audio.play('crash', { pos: sp, volume: 0.16 + si * 0.24, pitch: 1.45 + si * 0.35 });
+        if (v !== playerVehicle && dist < 60) {
+          v.scrapeAudioT -= dt;
+          if (v.scrapeAudioT <= 0) { v.scrapeAudioT = 0.7; this.audio.play('crash', { pos: sp, volume: 0.1 + si * 0.15, pitch: 1.5 + si * 0.3 }); }
         }
       } else {
         v.scrapeAudioT = 0;
@@ -351,6 +349,14 @@ export class VehicleManager {
       }
       for (let i = this.shadowBudget; i < cn; i++) cast[i].v.bodyMesh.castShadow = false;
     }
+  }
+  /** Metal grinding (loop) while the player's car scrapes a wall or barrier. */
+  private updateGrindAudio(pv: Vehicle | null) {
+    const vol = pv && !pv.destroyed && pv.phys.scrapeActive ? 0.25 + 0.75 * pv.phys.scrapeIntensity : 0;
+    if (vol > 0 && pv) {
+      if (!this.grindVoice) this.grindVoice = this.audio.grind();
+      this.grindVoice.update(pv.phys.scrapePoint, vol);
+    } else if (this.grindVoice) { this.grindVoice.stop(); this.grindVoice = null; }
   }
   /** Tyre squeal for the player's car (loop) plus a screech one-shot when a slide starts. */
   private updateSkidAudio(pv: Vehicle | null) {

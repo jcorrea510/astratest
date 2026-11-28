@@ -39,7 +39,6 @@ export function addLimbDamage(key: object, id: JointId, amount: number): number 
   let m = worn.get(key); if (!m) worn.set(key, m = {});
   return (m[id] = (m[id] ?? 0) + amount);
 }
-export const limbDamage = (key: object, id: JointId) => worn.get(key)?.[id] ?? 0;
 export function resetLimbs(key: object) { worn.delete(key); }
 
 /** Pure decision: does this hit take the limb off? `total` = accumulated damage on the joint including this hit. */

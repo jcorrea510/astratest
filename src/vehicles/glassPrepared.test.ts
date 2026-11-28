@@ -8,7 +8,7 @@ beforeAll(async () => { await initPhysics(); phys = new Physics(); });
 
 describe('prepared glass queries (aim trace perf)', () => {
   it('finds the windshield at its centre, nothing far away, and matches glassAt on a grid', () => {
-    const v = new Vehicle(phys, 'sedan', null, 0, 1, 0, 0);
+    const v = new Vehicle(phys, 'sedan', 0, 1, 0, 0);
     v.group.updateMatrixWorld(true);
     const ws = v.panes.find(p => p.name === 'windshield')!;
     const tp = v.tpl.panes.find(p => p.id === ws.id)!;

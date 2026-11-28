@@ -72,8 +72,6 @@ export interface GunVoice {
 }
 export type GunSound = 'compact' | 'pistol' | 'heavyPistol' | 'revolver' | 'machinePistol' | 'compactSmg' | 'smg' | 'sawnoff' | 'shotgun' | 'autoShotgun'
   | 'carbine' | 'rifle' | 'battleRifle' | 'marksman' | 'sniper' | 'lmg' | 'launcher' | 'rpg';
-/** @deprecated old name */
-export type GunName = GunSound;
 type M = [number, number, number][];
 const V = (o: Partial<GunVoice> & { modes: M }): GunVoice => ({ dur: 0.7, crack: 1, crackTau: 0.0009, crackHp: 2500, sonic: 0, blast: 1, blastTau: 0.009, blastHz: 900, blastQ: 0.6, thump: 0.8, thumpF0: 150, thumpF1: 55, thumpTau: 0.06, tail: 0.3, tailTau: 0.18, tailHz: 2500, drive: 3, ...o });
 export const GUNS: Record<GunSound, GunVoice> = {

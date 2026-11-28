@@ -446,17 +446,7 @@
 .ma-weapon-name.is-visible { opacity: 1; transform: none; }
 .ma-heat { margin-top: calc(6 * var(--u)); display: flex; gap: calc(3 * var(--u)); opacity: 0; transform: translateY(calc(-6 * var(--u))); transition: opacity 0.3s, transform 0.3s; }
 .ma-heat.is-visible { opacity: 1; transform: none; }
-.ma-flare { width: calc(34 * var(--u)); height: calc(34 * var(--u)); color: rgba(255, 243, 220, 0.18); }
-.ma-flare svg { width: 100%; height: 100%; overflow: visible; }
-.ma-flare-fill { fill: currentColor; stroke: var(--ink); stroke-width: 2.4; stroke-linejoin: round; paint-order: stroke; }
-.ma-flare-ray { fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; opacity: 0; }
-.ma-flare.is-on { color: var(--cream); }
-.ma-flare.is-on .ma-flare-ray { opacity: 1; filter: drop-shadow(0 0 1px var(--ink)); }
-.ma-flare.is-pop { animation: ma-pop 0.5s cubic-bezier(.2, .8, .2, 1.4) both; }
 @keyframes ma-pop { 0% { transform: scale(1.9); } 100% { transform: scale(1); } }
-.ma-heat.is-flash .ma-flare.is-on { animation: ma-siren 0.9s steps(1) infinite; }
-.ma-heat.is-flash .ma-flare.is-on:nth-child(even) { animation-delay: -0.45s; }
-@keyframes ma-siren { 0% { color: var(--police-red); } 50% { color: var(--police-blue); } }
 
 /* top centre: radio */
 .ma-radio {
@@ -961,7 +951,6 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .ma-root *, .ma-root *::before, .ma-root *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
-  .ma-heat.is-flash .ma-flare.is-on { animation: none !important; color: var(--police-red); }
 }
 
 .ma-wicon { object-fit: contain; display: block; user-select: none; }

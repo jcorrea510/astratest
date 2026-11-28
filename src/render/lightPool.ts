@@ -11,7 +11,6 @@
 import * as THREE from 'three';
 
 const _p = new THREE.Vector3();
-export interface PoolCandidate { score: number }
 /** Importance of a light as seen from the camera: weighted intensity, falling off past its own range. Pure (tests). */
 export function lightScore(intensity: number, weight: number, dist: number, range: number): number {
   if (intensity <= 0) return 0;

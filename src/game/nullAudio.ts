@@ -9,6 +9,7 @@ export class NullAudio implements GameAudio {
   engine() { return voice; }
   siren() { return voice; }
   skid() { return voice; }
+  grind() { return voice; }
   setAmbience() { /* silent */ }
   radioNext() { return null; }
   setRadioActive() { /* silent */ }
