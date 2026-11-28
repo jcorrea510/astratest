@@ -2,6 +2,14 @@
 
 Resume: read CLAUDE.md and this file, then continue the open items. Owner rules are in CLAUDE.md.
 
+## Batch 2 on foot (28 Nov): Gemini commit 75063e8 + fixes
+- Gemini: momentum curves (jog 0.48 s, sprint 1.0 s, braced stop 0.82 s / 3.0 m), pivot, crouch/stealth (C/L3, capsule
+  0.28, camera -0.44 m, notice ranges x0.45-0.7), roll on X, foot-plant IK, idle arm adduction, relaxed fingers.
+- Fixes: feet flickered in and out of the lock every frame while standing (96.5 % reach limit vs a straight leg:
+  human.plantHoldable); a lifted foot snapped the plant up ~8 cm (FOOT_LIFT_RELEASE); its skin shader change made hands
+  paler than arms (reverted, the fingertip fix lives in humanAssets); right arm hung 11 deg back (gain 0.65 -> 0.85);
+  its e2e spec never ran (wrong APIs, placed the player 10 m underground) and was rewritten. Tests: actors/footPlant.
+
 ## Where it stands (28 Nov)
 - One branch: `main` (deployed by CI to gh-pages). Two modes: Regular and Free Roam. 1,015 unit tests, ~80 e2e specs.
 - Recent: Batch 1 of docs/prompts/gemini-gta-level.md (driving feel) landed via Gemini plus fixes: wall scrapes slow the
@@ -13,7 +21,6 @@ Resume: read CLAUDE.md and this file, then continue the open items. Owner rules 
   root probes and dead code.
 
 ## Open (measured; details and acceptance checks in docs/prompts/gemini-gta-level.md)
-- On foot (Batch 2): no momentum (jog in 0.25 s, sprint stop in 0.38 s), no crouch/stealth, stiff idle arms, dark fingertips.
 - Combat (Batch 3): no player cover system, no lock-on aim assist, number keys don't pick weapons, stray HUD line while
   aiming at the left edge, weak hit reactions.
 - AI drivers (Batch 4): 40-62 % of cars stopped at any moment near spawn (mean 5-11 mph); no driver personalities; no

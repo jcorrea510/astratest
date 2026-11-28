@@ -115,6 +115,16 @@ const _vArm = new THREE.Vector3(), _qArm = new THREE.Quaternion(), _zAxis = new 
 const _fpFL = new THREE.Vector3(), _fpFR = new THREE.Vector3(), _fpTL = new THREE.Vector3(), _fpTR = new THREE.Vector3();
 const _fpHL = new THREE.Vector3(), _fpHR = new THREE.Vector3(), _fpKL = new THREE.Vector3(), _fpKR = new THREE.Vector3();
 
+/** A planted foot the animation lifts more than this (m) is lifting off: the stance lock lets go. */
+export const FOOT_LIFT_RELEASE = 0.06;
+/**
+ * Can a planted foot stay put with the hip `hipDist` from it? The leg may stretch up to 2 cm past the hip-to-foot distance it
+ * had when the stance began, and never past 99.5 % of its length. Pure (tests).
+ */
+export function plantHoldable(hipDist: number, reach0: number, legLen: number): boolean {
+  return hipDist <= Math.min(legLen * 0.995, Math.max(reach0 + 0.02, legLen * 0.965));
+}
+
 /** Blend weight (0..1) for bringing idle arms naturally alongside the torso (8-12 deg) when standing still. Pure (tests). */
 export function idleArmAdduction(speed: number, active: boolean): number {
   if (!active) return 0;
@@ -214,8 +224,8 @@ export class Human {
   footPlantHint: 'auto' | 'none' | 'L' | 'R' = 'auto';
   private toeL: THREE.Object3D | null = null;
   private toeR: THREE.Object3D | null = null;
-  private plantL = { locked: false, pos: new THREE.Vector3(), w: 0 };
-  private plantR = { locked: false, pos: new THREE.Vector3(), w: 0 };
+  private plantL = { locked: false, pos: new THREE.Vector3(), w: 0, reach0: 0 };
+  private plantR = { locked: false, pos: new THREE.Vector3(), w: 0, reach0: 0 };
   /** True while the given foot is currently pinned in stance by footLock. */
   isFootPlanted(side: 'L' | 'R'): boolean { return side === 'L' ? this.plantL.locked : this.plantR.locked; }
   /** Organic life & gaze targets (rad, relative to body forward; driven by NPC brain or player). */
@@ -609,7 +619,7 @@ export class Human {
       const latAngle = Math.atan2(sideSign * _vArm.x, Math.max(0.05, -_vArm.y));
       const fwdAngle = Math.atan2(_vArm.z, Math.max(0.05, -_vArm.y));
       const dz = -sideSign * (latAngle - targetLat) * w;
-      const dx = Math.abs(fwdAngle) > 4.5 * DEG ? (fwdAngle - Math.sign(fwdAngle) * targetFwd) * 0.65 * w : 0;
+      const dx = Math.abs(fwdAngle) > 4.5 * DEG ? (fwdAngle - Math.sign(fwdAngle) * targetFwd) * 0.85 * w : 0;
       _r.setFromAxisAngle(_zAxis, dz);
       if (Math.abs(dx) > 1e-4) { _t.setFromAxisAngle(_xAxis, dx); _r.premultiply(_t); }
       _t.copy(_p).invert().multiply(_r).multiply(_p);
@@ -666,15 +676,23 @@ export class Human {
   private stepFootLock(
     T: THREE.Object3D, K: THREE.Object3D, F: THREE.Object3D,
     hipPos: THREE.Vector3, kneePos: THREE.Vector3, footPos: THREE.Vector3,
-    want: boolean, plant: { locked: boolean; pos: THREE.Vector3; w: number }, dt: number,
+    want: boolean, plant: { locked: boolean; pos: THREE.Vector3; w: number; reach0: number }, dt: number,
   ) {
-    const maxReach = (hipPos.distanceTo(kneePos) + kneePos.distanceTo(footPos)) * 0.965;
-    if (plant.locked && (footPos.distanceToSquared(plant.pos) > 0.72 * 0.72 || hipPos.distanceTo(plant.pos) > maxReach)) {
+    // Let go once holding the plant would need a longer leg than the stance began with (a standing leg is almost straight,
+    // so a fixed 96.5 % reach limit released and re-took the lock every other frame while idle).
+    const legLen = hipPos.distanceTo(kneePos) + kneePos.distanceTo(footPos);
+    if (plant.locked && (footPos.distanceToSquared(plant.pos) > 0.72 * 0.72 || !plantHoldable(hipPos.distanceTo(plant.pos), plant.reach0, legLen))) {
       want = false;
     }
+    // The animation lifting the planted foot (heel-off at the end of a stance) releases the lock; snapping the plant point up
+    // to the lifted foot jumped the foot ~8 cm in one frame. Stepping down onto lower ground re-seats it there.
+    if (want && plant.locked) {
+      const lift = footPos.y - plant.pos.y;
+      if (lift > FOOT_LIFT_RELEASE) want = false;
+      else if (lift < -FOOT_LIFT_RELEASE) { plant.pos.copy(footPos); plant.reach0 = hipPos.distanceTo(footPos); }
+    }
     if (want) {
-      if (!plant.locked) { plant.pos.copy(footPos); plant.locked = true; }
-      else if (Math.abs(footPos.y - plant.pos.y) > 0.06) plant.pos.y = footPos.y;
+      if (!plant.locked) { plant.pos.copy(footPos); plant.locked = true; plant.reach0 = hipPos.distanceTo(footPos); }
       plant.w = 1;
     } else {
       plant.locked = false;
