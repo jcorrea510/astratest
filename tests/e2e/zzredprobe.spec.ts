@@ -20,7 +20,7 @@ test('red probe', async () => {
         if (c.persistent) continue;
         const v = c.v, p = prev.get(c);
         let rg = ring.get(c); if (!rg) { rg = []; ring.set(c, rg); }
-        rg.push([+(c.lane.length - c.s - 5.4).toFixed(1), +v.speed.toFixed(2), c.mode[0], (c.ghostT ?? 0) > 0 ? 'G' : '', c.blockedBy?.id ?? '-', c.avoid ? 'A' : '', c.reverseT > 0 ? 'R' : '', +(v.input.throttle).toFixed(2), v.input.handbrake ? 'H' : '', v.phys.wallContact ? 'W' : '', +(c.jamT ?? 0).toFixed(1), c.legitWait ? 'L' : '', v.id, c.lane.id, +(c.crashT ?? 0).toFixed(1)]);
+        rg.push([c.lane.connector ? 'C' : sig(g.city.intersections[c.lane.intersection], c.lane, g.time)[0], c.clearGo !== undefined ? 'K' : '', +(c.lane.length - c.s - 5.4).toFixed(1), +v.speed.toFixed(2), c.mode[0], (c.ghostT ?? 0) > 0 ? 'G' : '', c.blockedBy?.id ?? '-', c.avoid ? 'A' : '', c.reverseT > 0 ? 'R' : '', +(v.input.throttle).toFixed(2), v.input.handbrake ? 'H' : '', v.phys.wallContact ? 'W' : '', +(c.jamT ?? 0).toFixed(1), c.legitWait ? 'L' : '', v.id, c.lane.id, +(c.crashT ?? 0).toFixed(1)]);
         if (rg.length > 120) rg.shift();
         if (p && p.lane !== c.lane && c.lane.connector && !p.lane.connector && Math.abs(v.speed) > 2) {
           const I = g.city.intersections[p.lane.intersection], t = g.time;

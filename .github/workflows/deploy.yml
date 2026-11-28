@@ -53,12 +53,8 @@ jobs:
       - run: npm ci
       - name: Install browser
         run: npx playwright install --with-deps chromium
-      - name: TEMP variant
-        run: |
-          if [ "${{ matrix.shard }}" = 3 ]; then sed -i 's/if (lockF > brakeApply) brakeApply = lockF;/brakeApply += lockF;/' src/vehicles/vehiclePhysics.ts; grep -c "brakeApply += lockF" src/vehicles/vehiclePhysics.ts; fi
-          if [ "${{ matrix.shard }}" = 4 ]; then sed -i -e 's/brake: 11.2,/brake: 12.5,/' -e 's/brake: 11.8,/brake: 13,/' -e 's/brake: 10.8,/brake: 11.5,/' -e 's/brake: 11.6,/brake: 14,/' -e 's/brake: 12.2,/brake: 15,/' -e 's/brake: 11.4,/brake: 12.5,/' -e 's/brake: 10.6,/brake: 11,/' src/vehicles/specs.ts; grep -c "brake: 12.5" src/vehicles/specs.ts; fi
       - name: Browser tests (production build at /astratest/), shard ${{ matrix.shard }}/8
-        run: npx playwright test tests/e2e/zzredprobe.spec.ts --repeat-each 4 --retries 0
+        run: npx playwright test tests/e2e/zzredprobe.spec.ts tests/e2e/traffic6.spec.ts --repeat-each 3 --retries 0
       - name: Upload test artifacts
         if: failure()
         uses: actions/upload-artifact@v4
