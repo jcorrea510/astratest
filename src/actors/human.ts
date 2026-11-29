@@ -115,6 +115,10 @@ const _vArm = new THREE.Vector3(), _qArm = new THREE.Quaternion(), _zAxis = new 
 const _fpFL = new THREE.Vector3(), _fpFR = new THREE.Vector3(), _fpTL = new THREE.Vector3(), _fpTR = new THREE.Vector3();
 const _fpHL = new THREE.Vector3(), _fpHR = new THREE.Vector3(), _fpKL = new THREE.Vector3(), _fpKR = new THREE.Vector3();
 
+/** The idle arm correction may only sit on a living, animated body (not dead, not a ragdoll). Pure (tests). */
+export function idleArmAllowed(state: string, upperMode: string): boolean {
+  return state !== 'dead' && upperMode !== 'none';
+}
 /** A planted foot the animation lifts more than this (m) is lifting off: the stance lock lets go. */
 export const FOOT_LIFT_RELEASE = 0.06;
 /**
@@ -590,6 +594,9 @@ export class Human {
       // Natural standing posture: bring idle upper arms smoothly within 8-12 deg of the torso across all body types.
       const wantIdleArm = idleArmAdduction(v, this.state === 'loco' && this.upperMode === 'loco' && !a && this.reach.w <= 0.001);
       this.idleArmBlend += (wantIdleArm - this.idleArmBlend) * (dt === 0 ? 1 : 1 - Math.exp(-dt * 9));
+      // Fade out over actions, but never lay it over a dead or ragdoll body: the ragdoll keeps the bones it doesn't drive,
+      // so the correction stacked up frame after frame and tipped some falls through the ground.
+      if (!idleArmAllowed(this.state, this.upperMode)) this.idleArmBlend = 0;
       if (this.idleArmBlend > 0.005) this.adductIdleArms(this.idleArmBlend);
     }
     if (this.reach.w > 0.001) {

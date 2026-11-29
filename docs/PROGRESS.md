@@ -8,7 +8,8 @@ Resume: read CLAUDE.md and this file, then continue the open items. Owner rules 
 - Fixes: feet flickered in and out of the lock every frame while standing (96.5 % reach limit vs a straight leg:
   human.plantHoldable); a lifted foot snapped the plant up ~8 cm (FOOT_LIFT_RELEASE); its skin shader change made hands
   paler than arms (reverted, the fingertip fix lives in humanAssets); right arm hung 11 deg back (gain 0.65 -> 0.85);
-  its e2e spec never ran (wrong APIs, placed the player 10 m underground) and was rewritten. Tests: actors/footPlant.
+  its e2e spec never ran (wrong APIs, placed the player 10 m underground) and was rewritten. The idle arm correction
+  kept stacking on ragdolls (combat3 deaths fell through the ground); now living bodies only. Tests: actors/footPlant.
 
 ## Where it stands (28 Nov)
 - One branch: `main` (deployed by CI to gh-pages). Two modes: Regular and Free Roam. 1,015 unit tests, ~80 e2e specs.

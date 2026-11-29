@@ -4,7 +4,7 @@
  * - a lifted foot snapped the plant point up to it, jumping the foot ~8 cm in one frame.
  */
 import { describe, it, expect } from 'vitest';
-import { plantHoldable, FOOT_LIFT_RELEASE } from './human';
+import { plantHoldable, FOOT_LIFT_RELEASE, idleArmAllowed } from './human';
 
 describe('stance foot lock', () => {
   const leg = 0.9;
@@ -27,5 +27,14 @@ describe('stance foot lock', () => {
   it('a foot lifting more than a few centimetres is a lift-off, not a new plant height', () => {
     expect(FOOT_LIFT_RELEASE).toBeGreaterThan(0.03);
     expect(FOOT_LIFT_RELEASE).toBeLessThanOrEqual(0.08);
+  });
+});
+
+describe('idle arm correction', () => {
+  it('only sits on a living animated body: never on the dead or a ragdoll (it stacked up and tipped falls through the ground)', () => {
+    expect(idleArmAllowed('loco', 'loco')).toBe(true);
+    expect(idleArmAllowed('loco', 'pistol')).toBe(true); // fades out over actions
+    expect(idleArmAllowed('dead', 'loco')).toBe(false);
+    expect(idleArmAllowed('loco', 'none')).toBe(false); // a ragdoll hands the upper body to physics
   });
 });
