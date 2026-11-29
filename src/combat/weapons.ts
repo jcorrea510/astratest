@@ -139,6 +139,20 @@ export const WEAPON_ORDER: WeaponId[] = ['fists', 'knife', 'bat', 'compact', 'pi
   'carbine', 'rifle', 'battleRifle', 'marksman', 'sniper', 'lmg', 'grenadeLauncher', 'rpg', 'grenade', 'molotov'];
 export const isWeaponId = (s: unknown): s is WeaponId => typeof s === 'string' && s in WEAPONS;
 
+/** Number-key weapon slot (1..9): 1 melee, 2 pistol, 3 SMG, 4 shotgun, 5 rifle, 6 sniper, 7 heavy, 8 throwable, 9 other. */
+export function weaponSlot(id: WeaponId): number {
+  const d = WEAPONS[id];
+  if (!d) return 9;
+  if (d.cat === 'melee') return 1;
+  if (d.cat === 'pistol') return 2;
+  if (d.cat === 'smg') return 3;
+  if (d.cat === 'shotgun') return 4;
+  if (d.cat === 'rifle') return d.scope > 0 ? 6 : 5;
+  if (d.cat === 'heavy') return 7;
+  if (d.cat === 'throw') return 8;
+  return 9;
+}
+
 /** Damage multiplier at distance d (metres). */
 export function falloffAt(w: WeaponDef, d: number): number {
   const [a, b, m] = w.falloff;
@@ -154,6 +168,8 @@ export class Inventory {
   current: WeaponId = 'fists';
   /** last weapon picked in each wheel category */
   pick: Partial<Record<WeaponCat, WeaponId>> = {};
+  /** last weapon picked in each number-key slot (1..9) */
+  slotPick: Partial<Record<number, WeaponId>> = {};
   medkits = 0;
   cooldown = 0;
   reloadT = 0;
@@ -174,7 +190,7 @@ export class Inventory {
     if (w.clip === 0 && w.reserve > 0 && this.current !== id) { const take = Math.min(d.clip, w.reserve); w.clip += take; w.reserve -= take; }
   }
   /** Death / arrest in Regular mode: every weapon, round and medkit is gone; only fists remain, holstered. */
-  strip() { this.weapons = freshStates(); this.current = 'fists'; this.pick = {}; this.medkits = 0; this.cooldown = 0; this.reloadT = 0; this.reloadDur = 0; this.burstLeft = 0; }
+  strip() { this.weapons = freshStates(); this.current = 'fists'; this.pick = {}; this.slotPick = {}; this.medkits = 0; this.cooldown = 0; this.reloadT = 0; this.reloadDur = 0; this.burstLeft = 0; }
   /** Puts the weapon away (fists = nothing in hand). */
   holster() { this.select('fists'); this.reloadT = 0; this.reloadDur = 0; this.burstLeft = 0; }
   get def() { return WEAPONS[this.current]; }
@@ -186,6 +202,7 @@ export class Inventory {
     if (w?.owned && this.current !== id && (WEAPONS[id].cat !== 'throw' || this.total(id) > 0)) {
       this.current = id; this.reloadT = 0; this.reloadDur = 0; this.burstLeft = 0; this.cooldown = Math.max(this.cooldown, 0.25);
       this.pick[WEAPONS[id].cat] = id;
+      this.slotPick[weaponSlot(id)] = id;
       const d = WEAPONS[id]; if (w.clip === 0 && w.reserve > 0 && d.cat === 'throw') { w.clip = 1; w.reserve--; }
       return true;
     }
@@ -210,6 +227,21 @@ export class Inventory {
     const list = this.inCategory(cat); if (!list.length) return null;
     const cur = this.categoryPick(cat)!; const next = list[(list.indexOf(cur) + dir + list.length) % list.length];
     this.pick[cat] = next; return next;
+  }
+  /** Owned weapons belonging to number-key slot 1..9. */
+  inSlot(slot: number): WeaponId[] { return this.owned().filter(id => weaponSlot(id) === slot); }
+  /** Number-key weapon selection: equips the slot's last-used/first owned weapon, or cycles to the next weapon in that slot if already active. */
+  selectSlot(slot: number): boolean {
+    const list = this.inSlot(slot);
+    if (!list.length) return false;
+    if (weaponSlot(this.current) === slot) {
+      if (list.length < 2) return false;
+      const next = list[(list.indexOf(this.current) + 1) % list.length];
+      return this.select(next);
+    }
+    const last = this.slotPick[slot];
+    const target = last && list.includes(last) ? last : list[0];
+    return this.select(target);
   }
   /** Advances timers. Returns true when a reload just finished. */
   tick(dt: number): boolean {

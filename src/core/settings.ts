@@ -15,27 +15,35 @@ export const QUALITY: Record<QualityName, QualityPreset> = {
 };
 
 export type Action =
-  | 'forward' | 'back' | 'left' | 'right' | 'sprint' | 'jump' | 'crouch' | 'roll' | 'enter' | 'fire' | 'aim' | 'reload'
+  | 'forward' | 'back' | 'left' | 'right' | 'sprint' | 'jump' | 'crouch' | 'roll' | 'cover' | 'enter' | 'fire' | 'aim' | 'reload'
   | 'wheel' | 'handbrake' | 'horn' | 'lookBehind' | 'map' | 'pause' | 'interact' | 'nextWeapon' | 'prevWeapon' | 'headlights' | 'radio' | 'camera' | 'shoulder'
-  | 'sirenWail' | 'sirenYelp' | 'sirenPhaser' | 'lightBar' | 'orders';
+  | 'sirenWail' | 'sirenYelp' | 'sirenPhaser' | 'lightBar' | 'orders'
+  | 'slot1' | 'slot2' | 'slot3' | 'slot4' | 'slot5' | 'slot6' | 'slot7' | 'slot8' | 'slot9';
 export const ACTION_LABELS: Record<Action, string> = {
   forward: 'Move forward / Accelerate', back: 'Move back / Brake', left: 'Move left / Steer left', right: 'Move right / Steer right',
-  sprint: 'Sprint', jump: 'Jump / Handbrake', crouch: 'Crouch / Stealth', roll: 'Dodge roll', enter: 'Enter / exit vehicle', fire: 'Fire / Punch', aim: 'Aim',
+  sprint: 'Sprint', jump: 'Jump / Handbrake', crouch: 'Crouch / Stealth', roll: 'Dodge roll', cover: 'Take cover', enter: 'Enter / exit vehicle', fire: 'Fire / Punch', aim: 'Aim',
   reload: 'Reload', wheel: 'Inventory wheel (hold)', handbrake: 'Handbrake', horn: 'Horn', lookBehind: 'Look behind', map: 'City map',
   pause: 'Pause', interact: 'Interact / Shop', nextWeapon: 'Next weapon', prevWeapon: 'Previous weapon', headlights: 'Headlights', radio: 'Radio station', camera: 'Camera distance', shoulder: 'Swap aiming shoulder',
   orders: 'Give orders (hold)', sirenWail: 'Siren: wail', sirenYelp: 'Siren: yelp', sirenPhaser: 'Siren: phaser', lightBar: 'Emergency light bar',
+  slot1: 'Weapon 1: Fists & melee', slot2: 'Weapon 2: Pistol', slot3: 'Weapon 3: SMG', slot4: 'Weapon 4: Shotgun', slot5: 'Weapon 5: Rifle',
+  slot6: 'Weapon 6: Sniper', slot7: 'Weapon 7: Heavy', slot8: 'Weapon 8: Throwable', slot9: 'Weapon 9: Other',
 };
 export const DEFAULT_BINDINGS: Record<Action, string[]> = {
   forward: ['KeyW', 'ArrowUp'], back: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-  sprint: ['ShiftLeft'], jump: ['Space'], crouch: ['KeyC'], roll: ['KeyX'], enter: ['KeyF'], fire: ['Mouse0'], aim: ['Mouse2'],
+  sprint: ['ShiftLeft'], jump: ['Space'], crouch: ['KeyC'], roll: ['KeyX'], cover: ['KeyQ'], enter: ['KeyF'], fire: ['Mouse0'], aim: ['Mouse2'],
   reload: ['KeyR'], wheel: ['Tab', 'KeyZ'], handbrake: ['Space'], horn: ['KeyH'], lookBehind: ['KeyV'], map: ['KeyM'],
   pause: ['KeyP', 'Escape'], interact: ['KeyE'], nextWeapon: ['WheelDown'], prevWeapon: ['WheelUp'], headlights: ['KeyN'], radio: ['Period'], camera: ['KeyB'], shoulder: ['KeyT'],
   orders: ['KeyG'], sirenWail: ['KeyJ'], sirenYelp: ['KeyK'], sirenPhaser: ['KeyL'], lightBar: ['KeyU'],
+  slot1: ['Digit1'], slot2: ['Digit2'], slot3: ['Digit3'], slot4: ['Digit4'], slot5: ['Digit5'],
+  slot6: ['Digit6'], slot7: ['Digit7'], slot8: ['Digit8'], slot9: ['Digit9'],
 };
+export type AimAssistSetting = 'free' | 'partial' | 'full';
 export interface Settings {
   quality: QualityName; sensitivity: number; invertY: boolean; fov: number;
   /** Round 7: aim with a click (toggle) instead of holding the button: on by default on Macs (a held trackpad click turns finger movement into scrolling) */
   aimToggle: boolean;
+  /** Aim assist & target lock mode for gamepad and touch: 'free', 'partial' (default), or 'full'. Mouse stays free aim. */
+  aimAssist: AimAssistSetting;
   master: number; music: number; sfx: number; bindings: Record<Action, string[]>; showFps: boolean; cameraShake: number;
   /** 'natural' = neutral filmic grade (default), 'stylised' = teal/apricot split-tone. */
   look: 'natural' | 'stylised';
@@ -65,7 +73,7 @@ export const COLORBLIND_MODES: ColorblindMode[] = ['off', 'deuteranopia', 'prota
 /** A Mac with a trackpad (not an iPad, which reports as Mac but has touch). */
 export function isMacLike(): boolean { try { return typeof navigator !== 'undefined' && /Mac/.test(navigator.platform || navigator.userAgent) && !(navigator.maxTouchPoints > 1); } catch { return false; } }
 export function prefersReducedMotion(): boolean { try { return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches; } catch { return false; } }
-export const DEFAULT_SETTINGS: Settings = { quality: 'medium', sensitivity: 1, invertY: false, fov: 62, master: 0.8, music: 0.55, sfx: 0.9, bindings: structuredClone(DEFAULT_BINDINGS), showFps: false, cameraShake: 1, look: 'natural', driving: 'arcade', blood: true, aimToggle: isMacLike(),
+export const DEFAULT_SETTINGS: Settings = { quality: 'medium', sensitivity: 1, invertY: false, fov: 62, master: 0.8, music: 0.55, sfx: 0.9, bindings: structuredClone(DEFAULT_BINDINGS), showFps: false, cameraShake: 1, look: 'natural', driving: 'arcade', blood: true, aimToggle: isMacLike(), aimAssist: 'partial',
   padSensitivity: 1, padDeadzone: 0.12, padInvertY: false, padBindings: {}, vibration: true, adsSensitivity: 0.8, speedBlur: true, reduceMotion: prefersReducedMotion(), colorblind: 'off',
   uiScale: 1, resolutionScale: 1, fpsCap: 0, ambienceVolume: 0.8, voiceVolume: 0.9, uiVolume: 0.8, touchControls: 'auto' };
 export const SETTINGS_KEY = 'meridian-afterglow.settings.v1';
@@ -84,6 +92,7 @@ export function loadSettings(storage: Pick<Storage, 'getItem'> | null = safeStor
     if (merged.look !== 'natural' && merged.look !== 'stylised') merged.look = 'natural';
     if (typeof merged.blood !== 'boolean') merged.blood = true;
     if (typeof merged.aimToggle !== 'boolean') merged.aimToggle = isMacLike();
+    if (merged.aimAssist !== 'free' && merged.aimAssist !== 'partial' && merged.aimAssist !== 'full') merged.aimAssist = 'partial';
     merged.padSensitivity = clampNum(merged.padSensitivity, 0.3, 3, 1); merged.padDeadzone = clampNum(merged.padDeadzone, 0, 0.3, 0.12);
     merged.adsSensitivity = clampNum(merged.adsSensitivity, 0.3, 1.5, 0.8); merged.uiScale = clampNum(merged.uiScale, 0.8, 1.4, 1); merged.resolutionScale = clampNum(merged.resolutionScale, 0.5, 1, 1);
     merged.ambienceVolume = clampNum(merged.ambienceVolume, 0, 1, 0.8); merged.voiceVolume = clampNum(merged.voiceVolume, 0, 1, 0.9); merged.uiVolume = clampNum(merged.uiVolume, 0, 1, 0.8);

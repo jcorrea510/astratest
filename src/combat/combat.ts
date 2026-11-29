@@ -22,6 +22,7 @@ import { bodyCapsules, rayBody, zoneDamage, zoneBone, type Capsule, type Zone } 
 import type { Blood } from '../render/blood';
 import { dismemberHit } from './dismember';
 import { coneSample } from './aim';
+import { makeHitReactionOut, planHitReaction, type HitReactionInput } from './hitReaction';
 
 /** Weapons that take a head off at close range (Round 7 gore): shotguns, rifles, heavy guns, or a magnum-class round (85+ damage). Pure: tests. */
 export function decapitates(w: Pick<WeaponDef, 'cat' | 'damage' | 'melee'>): boolean { return !w.melee && (w.cat === 'shotgun' || w.cat === 'rifle' || w.cat === 'heavy' || w.damage >= 85); }
@@ -168,6 +169,18 @@ export class Combat {
   onPlayerNearMiss: ((strength: number) => void) | null = null;
   /** Returns true while the player is inside an active combat-roll evasion window (reduces incoming gunfire damage). */
   playerEvading: (() => boolean) | null = null;
+  /** S1: returns the collider the player is currently tucked behind in cover (blocks enemy wallbang/car-door penetration). */
+  playerCoverCollider: (() => RAPIER.Collider | null) | null = null;
+  /** S5: called when a non-lethal arm hit disarms an armed NPC. */
+  onDisarm: ((victim: Character, from: Character) => void) | null = null;
+  /** S5: returns true when `c` is an NPC currently holding a weapon (for arm-hit disarm). */
+  isArmed: ((c: Character) => boolean) | null = null;
+  private hitReactOut = makeHitReactionOut();
+  private hitReactIn: HitReactionInput = {
+    zone: 'torso', damage: 0, healthAfter: 0, maxHealth: 100, knockback: 0,
+    shotDirX: 0, shotDirZ: 0, victimYaw: 0, armed: false, alreadyDown: false,
+    isPlayer: false, roll: 0, disarmRoll: 0,
+  };
   time = 0;
   /** The local player (set by PlayerCombat): enemy rounds that pass close by whizz past them. */
   player: Character | null = null;
@@ -333,8 +346,12 @@ export class Combat {
       if (!hit) { res.t = range; res.point.copy(o).addScaledVector(d, range); return res; }
       const tag = this.physics.tagOf(hit.collider);
       res.t = worldT; res.point.set(ox + d.x * hit.toi, oy + d.y * hit.toi, oz + d.z * hit.toi); res.normal.set(hit.normal.x, hit.normal.y, hit.normal.z); res.collider = hit.collider; res.tag = tag;
+      const coverCol = this.playerCoverCollider?.() ?? null;
+      const isPlayerCover = !!shooter && !shooter.isPlayer && !!coverCol
+        && (hit.collider === coverCol || (!!coverCol.parent() && hit.collider.parent() === coverCol.parent()));
       if (tag?.kind === 'vehicle') {
         const v = tag.ref as Vehicle; res.kind = 'vehicle'; res.vehicle = v;
+        if (isPlayerCover) return res; // S1: tucked behind parked vehicle blocks enemy fire cleanly
         const pane = !v.destroyed ? this.glassPane(v, res.point, res.normal, d) : null;
         if (pane !== null && !res.glass.includes(v) && !opts.solidGlass) {
           // through the window into the cabin
@@ -349,6 +366,7 @@ export class Combat {
         }
       } else {
         res.kind = 'static';
+        if (isPlayerCover) return res;
         if (opts.power && !opts.dry && this.thinWall(hit.collider)) { // drywall / plywood / fences
           const pn = penetration('wood', opts.power);
           if (pn.pass) { res.pen.push({ point: res.point.clone(), normal: res.normal.clone(), surface: 'wood', vehicle: null }); res.damageMul *= pn.mul; start = worldT + pn.thickness; res.kind = 'none'; continue; }
@@ -547,11 +565,17 @@ export class Combat {
     if (zd.instantKill) c.armor = 0;
     c.lastHit = { zone, dx: dir.x, dz: dir.z, power: w.knockback * (w.pellets > 1 ? 0.8 : 1) + (zone === 'head' ? 0.3 : 0), blast: false };
     const killed = c.damage(dmg, from, this.time);
-    const h = c.human;
-    if (c.alive && !h.busy) {
-      if (zone === 'head' || zone === 'neck') h.playOnce('Hit_Head', 'upper', 0.05);
-      else if (zone === 'leg') { h.playOnce('Hit_Chest', 'full', 0.05, { rate: 1.3, weight: 0.7 }); c.vel.x *= 0.3; c.vel.z *= 0.3; }
-      else h.playOnce('Hit_Chest', 'upper', 0.05, { weight: zone === 'arm' ? 0.6 : 1 });
+    if (c.alive && !c.inVehicle) {
+      const inp = this.hitReactIn;
+      inp.zone = zone; inp.damage = dmg; inp.healthAfter = c.health; inp.maxHealth = c.maxHealth;
+      inp.knockback = w.knockback; inp.shotDirX = dir.x; inp.shotDirZ = dir.z; inp.victimYaw = c.yaw;
+      inp.armed = !c.isPlayer && (this.isArmed?.(c) ?? false);
+      inp.alreadyDown = c.downT > 0 || c.woundedT > 0;
+      inp.isPlayer = c.isPlayer; inp.roll = Math.random(); inp.disarmRoll = Math.random();
+      const react = planHitReaction(inp, this.hitReactOut);
+      c.applyHitReaction(react);
+      if (zone === 'leg') { c.vel.x *= 0.35; c.vel.z *= 0.35; }
+      if (react.disarm) this.onDisarm?.(c, from);
     }
     if (w.knockback > 0 && !c.inVehicle) { const kb = w.knockback / Math.max(1, w.pellets * 0.6) * (killed ? 1.6 : 1); c.vel.x += dir.x * kb; c.vel.z += dir.z * kb; }
     if (killed && c.inVehicle) { const v = c.inVehicle as Vehicle; if (this.onOccupantKilled) this.onOccupantKilled(c, v); else slumpOccupant(c, v); }

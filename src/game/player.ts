@@ -11,6 +11,16 @@ import type { Character } from '../actors/character';
 import type { Input } from '../core/input';
 import type { CameraRig } from './camera';
 import { clamp, wrapAngle } from '../core/rng';
+import { RAPIER, groups, G_STATIC, G_VEHICLE } from '../core/physics';
+import {
+  type CoverKind, type CoverMode, type CoverRayFn, type CoverRayHit, type CoverSurface, type CoverEdges,
+  COVER_SEARCH_DIST, COVER_APPROACH_SPEED, COVER_SLIDE_SPEED, COVER_PEEK_OFFSET,
+  COVER_DETACH_AWAY, COVER_DETACH_TIME,
+  findCoverSurface, probeCoverEdges, probeCoverSlide, findCoverToCover, coverOpenSide, coverMoveProjection,
+} from './cover';
+
+const COVER_MASK = groups(0xffff, G_STATIC | G_VEHICLE);
+const makeSurface = (): CoverSurface => ({ kind: 'low', nx: 0, nz: 1, ax: 0, az: 0, dist: 0, collider: null, vehicle: null });
 
 export type PlayerSound = 'jump' | 'land' | 'whoosh' | 'footstep' | 'splash';
 
@@ -131,8 +141,107 @@ export class PlayerController {
   /** Scripted climb onto a ledge (car, bench, low wall) reached during a jump. */
   private mantle: { t: number; dur: number; x0: number; y0: number; z0: number; x1: number; y1: number; z1: number; exit: number; yaw: number } | null = null;
   get climbing() { return !!this.mantle; }
+
+  // S1: Cover system state (all scratch objects preallocated for zero per-frame GC)
+  private coverMode: CoverMode = 'none';
+  private coverKind: CoverKind = 'low';
+  private coverSide: 1 | -1 = 1;
+  private coverManualSide = false;
+  private coverPeeking = false;
+  private coverBlindFire = false;
+  private coverNx = 0;
+  private coverNz = 1;
+  private coverAx = 0;
+  private coverAz = 0;
+  private coverCol: RAPIER.Collider | null = null;
+  private coverVeh: { speed: number; destroyed?: boolean } | null = null;
+  private coverBuffer = 0;
+  private coverLatch = false;
+  private coverAwayT = 0;
+  private coverSwitchHoldT = 0;
+  private coverApproachT = 0;
+  private coverPeekBlend = 0;
+  private coverAnim: string | null = null;
+  private coverRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
+  private coverRayHit: CoverRayHit = { toi: 0, nx: 0, ny: 0, nz: 0, collider: null, vehSpeed: 0, vehicle: null };
+  private coverSurf: CoverSurface = makeSurface();
+  private coverTmp: CoverSurface = makeSurface();
+  private coverEdges: CoverEdges = { atLeftEdge: false, atRightEdge: false };
+  private coverProj = { slide: 0, away: 0 };
+  private coverRayFn: CoverRayFn;
+
+  /** True while attached behind cover. */
+  get inCover() { return this.coverMode === 'in'; }
+  /** True while approaching or attached to cover. */
+  get coverActive() { return this.coverMode !== 'none'; }
+  /** True while tucked behind cover (not peeking out to aim). */
+  get coverTucked() { return this.coverMode === 'in' && !this.coverPeeking; }
+  /** Current cover height classification ('low' | 'high'). */
+  get coverType(): CoverKind { return this.coverKind; }
+  /** Active cover collider blocking enemy gunfire when the player is tucked behind it. */
+  get coverCollider(): RAPIER.Collider | null { return this.coverMode === 'in' && !this.coverPeeking ? this.coverCol : null; }
+  /** Camera/peek open side (+1 right, -1 left along cover face). */
+  get coverOpenSide(): 1 | -1 {
+    if (this.coverManualSide) return this.coverSide;
+    return coverOpenSide(this.coverEdges.atLeftEdge, this.coverEdges.atRightEdge, this.coverSide);
+  }
+  get coverNormalX() { return this.coverNx; }
+  get coverNormalZ() { return this.coverNz; }
+
+  /** Swaps cover facing/peek side (called by shoulder-swap input while in cover). */
+  toggleCoverSide() {
+    if (this.coverMode === 'none') return;
+    this.coverSide = this.coverSide === 1 ? -1 : 1;
+    this.coverManualSide = true;
+  }
+  /** Sets whether the player is currently blind-firing from cover (driven by PlayerCombat). */
+  setCoverBlindFire(on: boolean) { this.coverBlindFire = on && this.coverMode === 'in' && !this.coverPeeking; }
+  /** Cleanly detaches from cover and restores stance/animations. */
+  exitCover(forceStand = false) {
+    if (this.coverMode === 'none') return;
+    const wasLow = this.coverKind === 'low';
+    this.coverMode = 'none';
+    this.coverPeeking = false;
+    this.coverBlindFire = false;
+    this.coverCol = null;
+    this.coverVeh = null;
+    this.coverAwayT = 0;
+    this.coverSwitchHoldT = 0;
+    this.coverApproachT = 0;
+    this.coverPeekBlend = 0;
+    this.coverManualSide = false;
+    if (this.coverAnim) { this.char.human.stopAction(this.coverAnim); this.coverAnim = null; }
+    if (wasLow && this.char.crouching) this.char.setCrouching(false, forceStand);
+  }
+
   constructor(public char: Character, private input: Input, private cam: CameraRig) {
     char.human.footLock = true;
+    this.coverRayFn = (ox, oy, oz, dx, dy, dz, maxToi, excludeCollider) => {
+      const p = this.char.physics;
+      this.coverRay.origin.x = ox; this.coverRay.origin.y = oy; this.coverRay.origin.z = oz;
+      this.coverRay.dir.x = dx; this.coverRay.dir.y = dy; this.coverRay.dir.z = dz;
+      const hit = p.world.castRayAndGetNormal(
+        this.coverRay, maxToi, true, undefined, COVER_MASK,
+        (excludeCollider as RAPIER.Collider | undefined) ?? undefined,
+      );
+      if (!hit) return null;
+      const tag = p.tagOf(hit.collider);
+      let vehSpeed = 0;
+      let vehicle: unknown = null;
+      if (tag?.kind === 'vehicle' && tag.ref) {
+        const v = tag.ref as { speed?: number; destroyed?: boolean };
+        if (v.destroyed) return null;
+        vehSpeed = Math.abs(v.speed ?? 0);
+        vehicle = v;
+      }
+      const out = this.coverRayHit;
+      out.toi = hit.timeOfImpact;
+      out.nx = hit.normal.x; out.ny = hit.normal.y; out.nz = hit.normal.z;
+      out.collider = hit.collider;
+      out.vehSpeed = vehSpeed;
+      out.vehicle = vehicle;
+      return out;
+    };
   }
 
   /** Fixed-step movement. canAim indicates a ranged weapon is equipped. */
@@ -140,12 +249,16 @@ export class PlayerController {
     const c = this.char, h = c.human;
     this.blocked = opts.blocked;
     if (!c.alive || c.inVehicle || c.ragdoll) {
+      this.exitCover(true);
       if (c.crouching) c.setCrouching(false, true);
       c.leanRoll = 0; c.leanPitch = 0; this.jumping = false; this.airTime = 0; this.pivoting = false; this.stopping = false;
-      this.jumpBuffer = 0; this.rollBuffer = 0; this.crouchBuffer = 0; this.rollT = 0; this.mantle = null; this.lastX = c.pos.x; this.lastZ = c.pos.z; return;
+      this.jumpBuffer = 0; this.rollBuffer = 0; this.crouchBuffer = 0; this.coverBuffer = 0; this.rollT = 0; this.mantle = null; this.lastX = c.pos.x; this.lastZ = c.pos.z; return;
     }
-    // Teleports (respawn, scripted placement) reset the air and momentum states.
-    if (Math.hypot(c.pos.x - this.lastX, c.pos.z - this.lastZ) > 3) { this.jumping = false; this.airTime = 0; this.pivoting = false; this.stopping = false; this.rollT = 0; this.mantle = null; }
+    // Teleports (respawn, scripted placement) reset the air, cover, and momentum states.
+    if (Math.hypot(c.pos.x - this.lastX, c.pos.z - this.lastZ) > 3) {
+      this.exitCover(true);
+      this.jumping = false; this.airTime = 0; this.pivoting = false; this.stopping = false; this.rollT = 0; this.mantle = null;
+    }
     // Latch presses so none are lost when a render frame runs zero or several fixed steps.
     const jp = !opts.blocked && this.input.justPressed('jump');
     if (jp && !this.jumpLatch) this.jumpBuffer = MOVE.buffer;
@@ -156,6 +269,9 @@ export class PlayerController {
     const cp = !opts.blocked && this.input.justPressed('crouch');
     if (cp && !this.crouchLatch) this.crouchBuffer = 0.12;
     this.crouchLatch = cp;
+    const cvp = !opts.blocked && this.input.justPressed('cover');
+    if (cvp && !this.coverLatch) this.coverBuffer = 0.15;
+    this.coverLatch = cvp;
 
     const mv = opts.blocked ? { x: 0, y: 0 } : this.input.moveAxes();
     const camYaw = this.cam.yaw + Math.PI; // direction the camera looks
@@ -185,12 +301,13 @@ export class PlayerController {
     else this.stamina += dt * MOVE.staminaRegen * (c.speed < 0.5 ? 1.35 : 1);
     this.stamina = clamp(this.stamina, 0, 1);
 
-    this.jumpBuffer -= dt; this.rollBuffer -= dt; this.crouchBuffer -= dt; this.jumpLock -= dt; this.sinceJump += dt;
+    this.jumpBuffer -= dt; this.rollBuffer -= dt; this.crouchBuffer -= dt; this.coverBuffer -= dt; this.jumpLock -= dt; this.sinceJump += dt;
     this.landLag -= dt; this.recoverT -= dt;
 
-    if (this.mantle) { this.stepMantle(dt); return; }
+    if (this.mantle) { this.exitCover(true); this.stepMantle(dt); return; }
     // Knocked down: no control until back on the feet.
     if (c.downT > 0) {
+      this.exitCover(true);
       c.vel.x *= Math.exp(-dt * 4); c.vel.z *= Math.exp(-dt * 4);
       c.vel.y = c.grounded ? -2 : Math.max(-MOVE.maxFall, c.vel.y - MOVE.gravity * dt);
       c.integrate(dt); c.leanRoll = 0; c.leanPitch = 0; c.twist = 0; this.jumping = false; this.stopping = false; this.pivoting = false;
@@ -199,6 +316,7 @@ export class PlayerController {
     }
     // Tactical combat roll (also used for hard landings while moving)
     if (this.rollT > 0) {
+      this.exitCover(false);
       this.rollT -= dt;
       const frac = clamp(this.rollT / Math.max(0.2, this.rollDur), 0, 1);
       // Fast burst into the roll, crisp deceleration into a ready combat stance
@@ -213,6 +331,7 @@ export class PlayerController {
     // Dodge roll: dedicated rebindable `roll` action (KeyX) OR Jump while aiming (iconic combat roll)
     const wantCombatRoll = this.rollBuffer > 0 || (this.aiming && this.jumpBuffer > 0);
     if (wantCombatRoll && c.grounded && !c.swimming && !h.busy && this.recoverT <= 0 && !opts.blocked && this.stamina > 0.06 && (!c.crouching || c.canStandUp())) {
+      this.exitCover(false);
       this.rollBuffer = 0;
       if (this.aiming) this.jumpBuffer = 0;
       if (c.crouching) c.setCrouching(false);
@@ -229,6 +348,7 @@ export class PlayerController {
 
     // Swimming keeps the character's own water model.
     if (c.inDeepWater) {
+      this.exitCover(true);
       if (c.crouching) c.setCrouching(false, true);
       const sp = MOVE.swim * mag;
       c.move(this.desired.set(wishX * sp, 0, wishZ * sp), dt, false);
@@ -237,6 +357,27 @@ export class PlayerController {
       c.twist = 0; c.leanRoll = 0; c.leanPitch = 0;
       this.afterMove();
       return;
+    }
+
+    // S1: Cover toggle / entry / active cover step
+    if (this.coverBuffer > 0 && c.grounded && !c.swimming && this.recoverT <= 0 && !opts.blocked) {
+      this.coverBuffer = 0;
+      if (this.coverMode !== 'none') {
+        this.exitCover(false);
+      } else {
+        const sx = moving ? wishX : fx;
+        const sz = moving ? wishZ : fz;
+        if (findCoverSurface(this.coverRayFn, c.pos.x, c.pos.y, c.pos.z, sx, sz, COVER_SEARCH_DIST, this.coverSurf)) {
+          this.enterCover(this.coverSurf);
+        }
+      }
+    }
+    if (this.coverMode !== 'none') {
+      if (this.jumpBuffer > 0 && !this.aiming) {
+        this.exitCover(false);
+      } else if (this.stepCover(dt, wishX, wishZ, mag, camYaw, opts.blocked)) {
+        return;
+      }
     }
 
     const grounded = c.grounded;
@@ -518,6 +659,201 @@ export class PlayerController {
     this.lastX = c.pos.x; this.lastZ = c.pos.z;
   }
 
+  private enterCover(s: CoverSurface) {
+    const c = this.char;
+    this.coverKind = s.kind;
+    this.coverNx = s.nx;
+    this.coverNz = s.nz;
+    this.coverAx = s.ax;
+    this.coverAz = s.az;
+    this.coverCol = (s.collider as RAPIER.Collider | null) ?? null;
+    this.coverVeh = (s.vehicle as { speed: number; destroyed?: boolean } | null) ?? null;
+    this.coverAwayT = 0;
+    this.coverSwitchHoldT = 0;
+    this.coverApproachT = 0;
+    this.coverPeekBlend = 0;
+    this.coverPeeking = false;
+    this.coverBlindFire = false;
+    this.coverManualSide = false;
+    this.pivoting = false;
+    this.stopping = false;
+    this.sprinting = false;
+    probeCoverEdges(this.coverRayFn, s.ax, c.pos.y, s.az, s.nx, s.nz, s.kind, this.coverEdges);
+    this.coverSide = coverOpenSide(this.coverEdges.atLeftEdge, this.coverEdges.atRightEdge, this.cam.aimSide);
+    const d = Math.hypot(s.ax - c.pos.x, s.az - c.pos.z);
+    if (d <= 0.35) {
+      this.coverMode = 'in';
+      if (s.kind === 'low') c.setCrouching(true);
+      else if (c.crouching) c.setCrouching(false);
+    } else {
+      this.coverMode = 'approach';
+      if (c.crouching) c.setCrouching(false);
+    }
+    this.onSound?.('footstep', 0.65);
+  }
+
+  /** Steps approaching or attached cover movement. Returns true if cover handled the frame. */
+  private stepCover(dt: number, wishX: number, wishZ: number, mag: number, camYaw: number, blocked: boolean): boolean {
+    const c = this.char;
+    // Validate covered vehicle and collider are still present and stationary
+    if (this.coverVeh && (this.coverVeh.destroyed || Math.abs(this.coverVeh.speed) > 2.0)) {
+      this.exitCover(false);
+      return false;
+    }
+    if (this.coverCol && c.physics.world.getCollider(this.coverCol.handle) !== this.coverCol) {
+      this.exitCover(false);
+      return false;
+    }
+    if (!c.grounded && this.airTime > 0.25) {
+      this.exitCover(false);
+      return false;
+    }
+
+    if (this.coverMode === 'approach') {
+      this.coverApproachT += dt;
+      const dx = this.coverAx - c.pos.x;
+      const dz = this.coverAz - c.pos.z;
+      const dist = Math.hypot(dx, dz);
+      if (dist <= 0.22 || this.coverApproachT >= 0.38) {
+        // Snap onto anchor if close enough, otherwise abort if hopelessly blocked
+        if (dist <= 0.85) {
+          this.coverMode = 'in';
+          this.coverAx = c.pos.x;
+          this.coverAz = c.pos.z;
+          // Re-anchor cleanly against the face
+          const rehit = this.coverRayFn(c.pos.x, c.pos.y + 0.68, c.pos.z, -this.coverNx, 0, -this.coverNz, 1.4);
+          if (rehit && Math.abs(rehit.ny) <= 0.45) {
+            const nl = Math.hypot(rehit.nx, rehit.nz) || 1;
+            this.coverNx = rehit.nx / nl; this.coverNz = rehit.nz / nl;
+            this.coverAx = c.pos.x - this.coverNx * rehit.toi + this.coverNx * 0.44;
+            this.coverAz = c.pos.z - this.coverNz * rehit.toi + this.coverNz * 0.44;
+            this.coverCol = (rehit.collider as RAPIER.Collider | null) ?? this.coverCol;
+          }
+          if (this.coverKind === 'low') c.setCrouching(true);
+          c.vel.x = 0; c.vel.z = 0;
+          this.cam.landDip(0.06);
+          this.onSound?.('footstep', 0.75);
+        } else {
+          this.exitCover(false);
+          return false;
+        }
+      } else {
+        const sp = Math.min(COVER_APPROACH_SPEED, dist / Math.max(dt, 1 / 120));
+        c.vel.x = (dx / dist) * sp;
+        c.vel.z = (dz / dist) * sp;
+        c.vel.y = c.grounded ? -2 : Math.max(-MOVE.maxFall, c.vel.y - MOVE.gravity * dt);
+        c.integrate(dt);
+        c.faceTowards(Math.atan2(dx, dz), 18, dt);
+        c.twist = 0; c.leanRoll = 0; c.leanPitch = 0.08;
+        this.afterMove();
+        return true;
+      }
+    }
+
+    // Attached to cover ('in')
+    const proj = coverMoveProjection(wishX * mag, wishZ * mag, this.coverNx, this.coverNz, this.coverProj);
+
+    // Cover-to-cover sprint jump: hold cover key + direction toward another piece of cover
+    if (!blocked && this.input.held('cover') && mag > 0.45) {
+      this.coverSwitchHoldT += dt;
+      if (this.coverSwitchHoldT >= 0.22) {
+        if (findCoverToCover(this.coverRayFn, c.pos.x, c.pos.y, c.pos.z, wishX, wishZ, this.coverCol, this.coverTmp)) {
+          this.enterCover(this.coverTmp);
+          return true;
+        }
+        this.coverSwitchHoldT = 0.1;
+      }
+    } else {
+      this.coverSwitchHoldT = 0;
+    }
+
+    // Push away from cover to detach cleanly
+    if (!this.aiming && proj.away > COVER_DETACH_AWAY) {
+      this.coverAwayT += dt;
+      if (this.coverAwayT >= COVER_DETACH_TIME) {
+        this.exitCover(false);
+        return false;
+      }
+    } else {
+      this.coverAwayT = 0;
+    }
+
+    probeCoverEdges(this.coverRayFn, this.coverAx, c.pos.y, this.coverAz, this.coverNx, this.coverNz, this.coverKind, this.coverEdges);
+
+    // Peeking while aiming: low cover pops up to stand; high cover leans out toward open corner/side
+    this.coverPeeking = !blocked && this.aiming;
+    if (this.coverPeeking) this.coverBlindFire = false;
+    this.coverPeekBlend += ((this.coverPeeking ? 1 : 0) - this.coverPeekBlend) * (1 - Math.exp(-dt * 14));
+
+    if (this.coverKind === 'low') {
+      if (this.coverPeeking) { if (c.crouching) c.setCrouching(false); }
+      else if (!c.crouching) c.setCrouching(true);
+    } else if (c.crouching) {
+      c.setCrouching(false);
+    }
+
+    // Slide along cover when tucked and pushing laterally
+    const rx = this.coverNz, rz = -this.coverNx;
+    if (!this.coverPeeking && Math.abs(proj.slide) > 0.18) {
+      const dirSide: 1 | -1 = proj.slide >= 0 ? 1 : -1;
+      if (dirSide !== this.coverSide) {
+        this.coverSide = dirSide;
+        this.coverManualSide = false;
+      }
+      const step = COVER_SLIDE_SPEED * Math.min(1, Math.abs(proj.slide)) * dt;
+      const probeStep = Math.max(step, 0.14);
+      if (probeCoverSlide(this.coverRayFn, this.coverAx, c.pos.y, this.coverAz, this.coverNx, this.coverNz, dirSide, probeStep, this.coverTmp)) {
+        const frac = Math.min(1, step / probeStep);
+        this.coverAx = lerp(this.coverAx, this.coverTmp.ax, frac);
+        this.coverAz = lerp(this.coverAz, this.coverTmp.az, frac);
+        this.coverNx = this.coverTmp.nx;
+        this.coverNz = this.coverTmp.nz;
+        this.coverKind = this.coverTmp.kind;
+        this.coverCol = (this.coverTmp.collider as RAPIER.Collider | null) ?? this.coverCol;
+        this.coverVeh = (this.coverTmp.vehicle as { speed: number; destroyed?: boolean } | null) ?? null;
+      }
+    }
+
+    // Compute world target: anchor + lateral corner peek offset on high cover
+    const openSide = this.coverOpenSide;
+    const canSidePeek = this.coverKind === 'high' && (
+      (openSide > 0 && this.coverEdges.atRightEdge) ||
+      (openSide < 0 && this.coverEdges.atLeftEdge) ||
+      this.coverManualSide
+    );
+    const peekDist = canSidePeek ? COVER_PEEK_OFFSET * this.coverPeekBlend * openSide : (this.coverKind === 'high' ? 0.32 * this.coverPeekBlend * openSide : 0);
+    const targetX = this.coverAx + rx * peekDist;
+    const targetZ = this.coverAz + rz * peekDist;
+
+    const ex = targetX - c.pos.x;
+    const ez = targetZ - c.pos.z;
+    const maxV = this.coverPeeking || this.coverPeekBlend > 0.05 ? 6.0 : COVER_SLIDE_SPEED * 2.2;
+    c.vel.x = clamp(ex / Math.max(dt, 1 / 120), -maxV, maxV);
+    c.vel.z = clamp(ez / Math.max(dt, 1 / 120), -maxV, maxV);
+    c.vel.y = c.grounded ? -2 : Math.max(-MOVE.maxFall, c.vel.y - MOVE.gravity * dt);
+    c.integrate(dt);
+
+    // Keep anchor synced if an obstacle prevented lateral sliding while tucked
+    if (!this.coverPeeking && this.coverPeekBlend < 0.05) {
+      const drift = Math.hypot(this.coverAx - c.pos.x, this.coverAz - c.pos.z);
+      if (drift > 0.35) { this.coverAx = c.pos.x; this.coverAz = c.pos.z; }
+    }
+
+    // Facing: aim toward camera when peeking, otherwise back pressed to the cover face
+    if (this.coverPeeking) {
+      c.faceTowards(camYaw, 18, dt);
+      c.twist = wrapAngle(camYaw - c.yaw);
+    } else {
+      const backYaw = Math.atan2(this.coverNx, this.coverNz) + openSide * 0.25;
+      c.faceTowards(backYaw, 14, dt);
+      c.twist = 0;
+    }
+    c.leanRoll = 0; c.leanPitch = 0;
+    this.lastSpeed = c.speed;
+    this.afterMove();
+    return true;
+  }
+
   /** Per-frame animation state. */
   updateAnimation() {
     const c = this.char, h = c.human;
@@ -525,7 +861,8 @@ export class PlayerController {
     if (!this.blocked && this.input.justPressed('jump') && !this.jumpLatch) this.jumpBuffer = MOVE.buffer;
     if (!this.blocked && this.input.justPressed('roll') && !this.rollLatch) this.rollBuffer = 0.12;
     if (!this.blocked && this.input.justPressed('crouch') && !this.crouchLatch) this.crouchBuffer = 0.12;
-    this.jumpLatch = false; this.rollLatch = false; this.crouchLatch = false;
+    if (!this.blocked && this.input.justPressed('cover') && !this.coverLatch) this.coverBuffer = 0.15;
+    this.jumpLatch = false; this.rollLatch = false; this.crouchLatch = false; this.coverLatch = false;
     if (!c.alive) return;
     if (c.inVehicle) return;
     if (!this.blocked) {
@@ -533,6 +870,20 @@ export class PlayerController {
       else if (c.crouching) h.setState('crouch');
       else if (!c.grounded && !this.mantle && (this.jumping || this.airTime > 0.25) && this.rollT <= 0) h.setState('jump');
       else h.setState('loco');
+    }
+    // S1: Cover posture / blind-fire pose overlay while tucked behind cover
+    if (this.coverMode === 'in' && !this.coverPeeking) {
+      const openSide = this.coverOpenSide;
+      const wantAnim = this.coverBlindFire
+        ? (this.coverKind === 'low' ? 'cover_blind_low' : openSide > 0 ? 'cover_blind_high_r' : 'cover_blind_high_l')
+        : (this.coverKind === 'low' ? 'cover_low' : openSide > 0 ? 'cover_high_r' : 'cover_high_l');
+      if (this.coverAnim !== wantAnim || h.actionName !== wantAnim) {
+        h.playAction(wantAnim, { soft: true });
+        this.coverAnim = wantAnim;
+      }
+    } else if (this.coverAnim) {
+      h.stopAction(this.coverAnim);
+      this.coverAnim = null;
     }
     // Never stay in a jump pose on the ground: a leftover take-off/landing one-shot is cut as soon as we run.
     if (c.grounded && h.currentState === 'loco' && c.speed > 2 && (h.oneShotName === 'Jump_Start' || h.oneShotName === 'Jump_Land') && this.rollT <= 0) h.stopOnce();
@@ -558,5 +909,8 @@ export class PlayerController {
     f.stepPhase = ph - 0.08 + 0.25;
     f.airborne = !c.grounded && !c.swimming && (this.jumping || this.airTime > 0.15);
     f.falling = f.airborne && c.vel.y < -9;
+    f.coverActive = this.coverMode === 'in';
+    f.coverSide = this.coverOpenSide;
+    f.coverPeek = this.coverPeekBlend;
   }
 }

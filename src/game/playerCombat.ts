@@ -28,6 +28,10 @@ import { type Physics, groups, G_STATIC } from '../core/physics';
 import type { GameAudio, HudState } from '../ui/contracts';
 import type { AudioExtras, ExtraSfx } from '../audio/sfx';
 import type { Vehicle } from '../vehicles/vehicle';
+import type { Action } from '../core/settings';
+import { blindFireCone, coverRightX, coverRightZ } from './cover';
+
+const SLOT_ACTIONS: readonly Action[] = ['slot1', 'slot2', 'slot3', 'slot4', 'slot5', 'slot6', 'slot7', 'slot8', 'slot9'];
 
 const HAND_FIX = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -Math.PI / 2);
 /** Reload foley timeline as fractions of the reload: [at, sound, only when reloading from empty]. */
@@ -77,6 +81,10 @@ export class PlayerCombat {
   bloom = 0;
   /** scope zoom step (0 = widest) while aiming a scoped weapon */
   zoomStep = 0;
+  /** S2: enabled by Game only when effectiveAimAssistMode !== 'free' (off on mouse). */
+  allowAimAssist = false;
+  /** S1: timer keeping the blind-fire cover pose active briefly after firing without aiming. */
+  private blindFireT = 0;
   private time = 0; lastShot = -10; private burst = 0;
   private pendingPitch = 0; private pendingYaw = 0; private pitchDebt = 0; private yawDebt = 0; private anchorPitch = 0;
   private kick = 0; private kickDef: WeaponDef = WEAPONS.fists;
@@ -211,8 +219,11 @@ export class PlayerCombat {
     this.driveWindow(inCar ? veh : null);
     if (this.driveAim && this.input.justPressed('reload')) inv.startReload();
     // Gun up from the hip (fire without the aim button): the body must keep facing the camera line, not the run direction.
-    this.ctl.hipRaised = onFoot && this.armed && this.hipAimT > 0 && !inv.def.melee && inv.def.cat !== 'throw';
-    // weapon cycling (the mouse wheel zooms instead while looking through a scope)
+    // While tucked in cover, blind firing keeps the body pressed against cover instead of entering strafe mode.
+    this.blindFireT = Math.max(0, this.blindFireT - dt);
+    this.ctl.setCoverBlindFire(this.blindFireT > 0);
+    this.ctl.hipRaised = onFoot && !this.ctl.coverTucked && this.armed && this.hipAimT > 0 && !inv.def.melee && inv.def.cat !== 'throw';
+    // weapon cycling and S3 number-key category select (mouse wheel zooms while looking through a scope)
     if (!blocked && onFoot) {
       if (this.scoped) {
         const steps = def.scope < 16 ? 3 : 2;
@@ -221,6 +232,16 @@ export class PlayerCombat {
       } else {
         if (this.input.justPressed('nextWeapon')) this.switchTo(1);
         if (this.input.justPressed('prevWeapon')) this.switchTo(-1);
+      }
+      for (let i = 0; i < SLOT_ACTIONS.length; i++) {
+        if (this.input.justPressed(SLOT_ACTIONS[i])) {
+          const before = inv.current;
+          if (inv.selectSlot(i + 1) && inv.current !== before) {
+            this.audio.play('equip');
+            this.zoomStep = 0;
+          }
+          break;
+        }
       }
       if (this.input.justPressed('reload')) inv.startReload();
     }
@@ -275,8 +296,8 @@ export class PlayerCombat {
     this.aimPoint.copy(tr.point);
     this.aimDist = start + tr.t;
     this.aimTarget = tr.kind === 'character' && tr.character?.alive && this.aimDist < Math.max(60, this.inv.def.range) ? tr.character : null;
-    // Subtle GTA-style soft magnetism while ADS (non-scoped) so tracking sprinting/flanking cops feels razor-sharp
-    if (!this.aimTarget && this.ctl.aiming && !this.scoped && !this.inv.def.melee && this.inv.def.cat !== 'throw') {
+    // S2: Subtle soft magnetism while ADS only when aim assist is active (pad/touch; off on mouse / Free mode)
+    if (this.allowAimAssist && !this.aimTarget && this.ctl.aiming && !this.scoped && !this.inv.def.melee && this.inv.def.cat !== 'throw') {
       const maxRange = Math.min(40, this.inv.def.range);
       const minCos = 0.9992; // ~2.29 deg cone around the reticle
       let best: Character | null = null, bestScore = minCos, bestDist = maxRange;
@@ -300,13 +321,21 @@ export class PlayerCombat {
 
   private fireRanged(def: WeaponDef) {
     const c = this.player;
-    if (!this.ctl.aiming && !this.driveAim) { this.hipAimT = HIP_HOLD; c.yaw = this.cam.yaw + Math.PI; }
+    const blindFiring = this.ctl.coverTucked && !this.driveAim;
+    if (blindFiring) {
+      this.blindFireT = 0.38;
+      this.ctl.setCoverBlindFire(true);
+    } else if (!this.ctl.aiming && !this.driveAim) {
+      this.hipAimT = HIP_HOLD;
+      c.yaw = this.cam.yaw + Math.PI;
+    }
     if (!this.driveAim) c.human.root.rotation.y = c.yaw; // seated in a car the body keeps its seat pose
     this.updateModel();
-    const o = this.safeMuzzle(this.tmpMuz);
+    const o = blindFiring ? this.blindFireMuzzle(this.tmpMuz) : this.safeMuzzle(this.tmpMuz);
     const dir = shotDirection(o, this.aimPoint, this.tmpD, this.tmpShotD) as THREE.Vector3;
     const veh = this.driveAim ? c.inVehicle as Vehicle : null;
-    const hits = this.combat.shoot(c, def, o, dir, this.cone + (veh ? Math.min(0.05, Math.abs(veh.speed) * 0.0015) : 0), veh);
+    const spreadCone = blindFiring ? blindFireCone(this.cone) : this.cone + (veh ? Math.min(0.05, Math.abs(veh.speed) * 0.0015) : 0);
+    const hits = this.combat.shoot(c, def, o, dir, spreadCone, veh);
     for (const x of hits) if (x.kind === 'character') { this.hitMarker = 1; if (x.killed) { this.killMarker = 1; this.headshotMarker = !!x.headshot; this.onKill?.(!!x.headshot); } }
     if (def.mode === 'pump' || def.mode === 'bolt') { this.cycleKind = def.mode; setCycle(this, def); }
     // bloom / accuracy
@@ -336,6 +365,20 @@ export class PlayerCombat {
     if (len > 0.05) {
       const hit = this.physics.ray(cx, cy, cz, dx / len, dy / len, dz / len, len, groups(0xffff, G_STATIC | 0x0002), c.collider, (c.inVehicle as Vehicle | null)?.phys.body ?? null);
       if (hit) out.set(cx + dx / len * Math.max(0, hit.toi - 0.06), cy + dy / len * Math.max(0, hit.toi - 0.06), cz + dz / len * Math.max(0, hit.toi - 0.06));
+    }
+    return out;
+  }
+
+  /** S1: Muzzle origin when blind-firing over low cover or around high cover without exposing the body. */
+  private blindFireMuzzle(out: THREE.Vector3) {
+    const c = this.player;
+    const nx = this.ctl.coverNormalX, nz = this.ctl.coverNormalZ;
+    if (this.ctl.coverType === 'low') {
+      out.set(c.pos.x - nx * 0.28, c.pos.y + 1.52, c.pos.z - nz * 0.28);
+    } else {
+      const s = this.ctl.coverOpenSide;
+      const rx = coverRightX(nx, nz) * s, rz = coverRightZ(nx, nz) * s;
+      out.set(c.pos.x + rx * 0.56 - nx * 0.12, c.pos.y + 1.38, c.pos.z + rz * 0.56 - nz * 0.12);
     }
     return out;
   }

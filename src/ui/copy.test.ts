@@ -23,8 +23,12 @@ describe('player-facing copy', () => {
 });
 
 describe('default bindings', () => {
-  it('have no conflicts, no Alt key and Q is free for menu tabs', () => {
+  it('have no conflicts, no Alt key and Q is bound only to cover', () => {
     expect(findConflicts(DEFAULT_BINDINGS).size).toBe(0);
-    for (const keys of Object.values(DEFAULT_BINDINGS)) { expect(keys).not.toContain('AltLeft'); expect(keys).not.toContain('KeyQ'); }
+    for (const [action, keys] of Object.entries(DEFAULT_BINDINGS)) {
+      expect(keys).not.toContain('AltLeft');
+      if (action !== 'cover') expect(keys).not.toContain('KeyQ');
+    }
+    expect(DEFAULT_BINDINGS.cover).toContain('KeyQ');
   });
 });

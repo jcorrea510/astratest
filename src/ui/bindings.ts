@@ -5,8 +5,9 @@ import { ACTION_LABELS, DEFAULT_BINDINGS, type Action } from '../core/settings';
 export type ActionContext = 'foot' | 'vehicle' | 'both';
 export const ACTION_CONTEXT: Record<Action, ActionContext> = {
   forward: 'both', back: 'both', left: 'both', right: 'both',
-  sprint: 'foot', jump: 'foot', crouch: 'foot', roll: 'foot',
+  sprint: 'foot', jump: 'foot', crouch: 'foot', roll: 'foot', cover: 'foot',
   enter: 'both', fire: 'both', aim: 'both', reload: 'both', wheel: 'both', nextWeapon: 'both', prevWeapon: 'both',
+  slot1: 'both', slot2: 'both', slot3: 'both', slot4: 'both', slot5: 'both', slot6: 'both', slot7: 'both', slot8: 'both', slot9: 'both',
   handbrake: 'vehicle', horn: 'vehicle', lookBehind: 'vehicle', headlights: 'vehicle', radio: 'vehicle',
   sirenWail: 'vehicle', sirenYelp: 'vehicle', sirenPhaser: 'vehicle', lightBar: 'vehicle',
   map: 'both', pause: 'both', interact: 'both', camera: 'both', shoulder: 'foot', orders: 'foot',
@@ -14,7 +15,7 @@ export const ACTION_CONTEXT: Record<Action, ActionContext> = {
 
 export const ACTION_GROUPS: { title: string; actions: Action[] }[] = [
   { title: 'On foot', actions: ['forward', 'back', 'left', 'right', 'sprint', 'jump', 'crouch', 'roll', 'interact'] },
-  { title: 'Combat', actions: ['fire', 'aim', 'reload', 'wheel', 'nextWeapon', 'prevWeapon', 'shoulder', 'orders'] },
+  { title: 'Combat', actions: ['fire', 'aim', 'cover', 'reload', 'wheel', 'nextWeapon', 'prevWeapon', 'shoulder', 'orders', 'slot1', 'slot2', 'slot3', 'slot4', 'slot5', 'slot6', 'slot7', 'slot8', 'slot9'] },
   { title: 'Driving', actions: ['enter', 'handbrake', 'horn', 'lookBehind', 'headlights', 'radio', 'lightBar', 'sirenWail', 'sirenYelp', 'sirenPhaser'] },
   { title: 'General', actions: ['map', 'camera', 'pause'] },
 ];

@@ -121,9 +121,11 @@ describe('gamepad layouts by context', () => {
     vi.stubGlobal('window', noop); vi.stubGlobal('document', { ...noop, pointerLockElement: null });
     const input = new Input(structuredClone(DEFAULT_SETTINGS), noop as unknown as HTMLElement);
     mockPads(fakePad({ buttons: { 5: 1 } })); input.padContext = 'car'; input.pollGamepad();
-    expect(input.held('handbrake')).toBe(true); expect(input.held('orders')).toBe(false);
-    input.padContext = 'foot'; expect(input.held('handbrake')).toBe(false); expect(input.held('orders')).toBe(true);
-    expect(padGlyph('handbrake', 'car')).toBe('RB'); expect(padGlyph('aim', 'car')).toBe('LB'); expect(padGlyph('fire', 'car')).toBe('LB + RT');
+    expect(input.held('handbrake')).toBe(true); expect(input.held('cover')).toBe(false);
+    input.padContext = 'foot'; expect(input.held('handbrake')).toBe(false); expect(input.held('cover')).toBe(true);
+    mockPads(fakePad({ buttons: { 13: 1 } })); input.pollGamepad();
+    expect(input.held('orders')).toBe(true);
+    expect(padGlyph('handbrake', 'car')).toBe('RB'); expect(padGlyph('cover', 'foot')).toBe('RB'); expect(padGlyph('aim', 'car')).toBe('LB'); expect(padGlyph('fire', 'car')).toBe('LB + RT');
     expect(padGlyph('jump', 'foot')).toBe('X'); expect(padGlyph('camera', 'car')).toBe('B');
     input.padContext = 'foot';
   });

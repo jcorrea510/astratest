@@ -67,8 +67,83 @@ export const ACTIONS: Record<string, ActionDef> = {
   hit_light: { clip: 'Hit_Chest', layer: 'upper', rate: 1.25, fade: 0.05, soft: true },
   hit_head: { clip: 'Hit_Head', layer: 'full', rate: 1.1, fade: 0.05 },
   stagger: { clip: 'Hit_Chest', layer: 'full', rate: 0.9, fade: 0.06, poses: [[0, {}], [0.3, { spine: [-14, 0, 6], chest: [-10, 0, 0], head: [-12, 0, 0], armL: [-20, 0, 25], armR: [-20, 0, -25] }], [1, {}]] },
+  stagger_back: { clip: 'Hit_Chest', layer: 'full', rate: 0.88, fade: 0.05, poses: [
+    [0, {}],
+    [0.28, { spine: [-18, 6, 4], chest: [-16, 4, 2], head: [-18, -4, 0], armL: [-28, 0, 34], armR: [-24, 0, -30] }],
+    [0.7, { spine: [-8, 2, 2], chest: [-6, 0, 0], head: [-8, 0, 0], armL: [-12, 0, 14], armR: [-10, 0, -12] }],
+    [1, {}],
+  ] },
+  stagger_fwd: { clip: 'Hit_Chest', layer: 'full', rate: 0.88, fade: 0.05, poses: [
+    [0, {}],
+    [0.28, { spine: [20, -4, 0], chest: [22, -6, 0], head: [14, 0, 0], armL: [-42, 0, 20], armR: [-38, 0, -22] }],
+    [0.7, { spine: [10, -2, 0], chest: [10, -2, 0], head: [6, 0, 0], armL: [-18, 0, 10], armR: [-16, 0, -10] }],
+    [1, {}],
+  ] },
+  stagger_left: { clip: 'Hit_Chest', layer: 'full', rate: 0.88, fade: 0.05, poses: [
+    [0, {}],
+    [0.28, { spine: [4, -14, -18], chest: [6, -18, -16], head: [-4, 10, -12], armL: [-14, 0, 42], armR: [-30, 0, -12] }],
+    [0.7, { spine: [2, -6, -8], chest: [2, -8, -6], head: [0, 4, -4] }],
+    [1, {}],
+  ] },
+  stagger_right: { clip: 'Hit_Chest', layer: 'full', rate: 0.88, fade: 0.05, poses: [
+    [0, {}],
+    [0.28, { spine: [4, 14, 18], chest: [6, 18, 16], head: [-4, -10, 12], armR: [-14, 0, -42], armL: [-30, 0, 12] }],
+    [0.7, { spine: [2, 6, 8], chest: [2, 8, 6], head: [0, -4, 4] }],
+    [1, {}],
+  ] },
+  clutch_torso: { clip: 'Hit_Chest', layer: 'upper', rate: 0.72, dur: 0.95, fade: 0.06, poses: [
+    [0, {}],
+    [0.22, { spine: [16, -6, 4], chest: [22, -8, 4], head: [14, 4, -4], armL: [-48, -22, -14], foreL: [-102, 0, -26], armR: [-44, 18, 12], foreR: [-96, 0, 22] }],
+    [0.72, { spine: [14, -4, 3], chest: [18, -6, 3], head: [12, 2, -2], armL: [-46, -20, -12], foreL: [-98, 0, -24], armR: [-40, 16, 10], foreR: [-90, 0, 20] }],
+    [1, {}],
+  ] },
+  clutch_leg: { clip: 'Hit_Chest', layer: 'full', rate: 0.68, dur: 1.05, fade: 0.06, poses: [
+    [0, {}],
+    [0.25, { hips: [14, 0, 8], spine: [24, 8, 8], chest: [22, 10, 6], head: [18, -6, -4], thighR: [-36, 0, -6], shinR: [54, 0, 0], armR: [-58, -10, 10], foreR: [-44, 0, 0], armL: [-40, -16, -12], foreL: [-52, 0, 0] }],
+    [0.74, { hips: [10, 0, 5], spine: [18, 6, 6], chest: [16, 6, 4], head: [12, -4, -2], thighR: [-26, 0, -4], shinR: [40, 0, 0], armR: [-46, -8, 8], foreR: [-36, 0, 0] }],
+    [1, {}],
+  ] },
+  clutch_arm: { clip: 'Hit_Chest', layer: 'upper', rate: 0.78, dur: 0.92, fade: 0.06, poses: [
+    [0, {}],
+    [0.24, { spine: [6, 14, 10], chest: [10, 18, 12], head: [10, -14, -8], shR: [-10, 0, 0], armR: [-12, 10, 8], foreR: [-62, 0, 14], armL: [-54, -26, -24], foreL: [-110, 0, -28] }],
+    [0.74, { spine: [4, 10, 6], chest: [8, 12, 8], head: [8, -10, -4], armR: [-8, 8, 6], foreR: [-52, 0, 10], armL: [-48, -22, -20], foreL: [-96, 0, -22] }],
+    [1, {}],
+  ] },
+  wounded_writhe: { clip: 'Death01', from: 0.72, to: 1.0, layer: 'full', loop: true, hold: true, dur: 1.4, fade: 0.14, poses: [
+    [0, { spine: [12, -8, 10], chest: [16, -12, 8], head: [-14, 12, -10], armL: [-42, -14, -10], foreL: [-92, 0, -18], armR: [-36, 12, 8], foreR: [-84, 0, 14], thighL: [-24, 0, 10], shinL: [48, 0, 0], thighR: [-10, 0, -6], shinR: [22, 0, 0] }],
+    [0.5, { spine: [18, 10, -8], chest: [22, 14, -6], head: [-8, -14, 10], armL: [-34, -10, -6], foreL: [-80, 0, -12], armR: [-48, 16, 12], foreR: [-102, 0, 20], thighL: [-12, 0, 4], shinL: [24, 0, 0], thighR: [-28, 0, -10], shinR: [54, 0, 0] }],
+    [1, { spine: [12, -8, 10], chest: [16, -12, 8], head: [-14, 12, -10], armL: [-42, -14, -10], foreL: [-92, 0, -18], armR: [-36, 12, 8], foreR: [-84, 0, 14], thighL: [-24, 0, 10], shinL: [48, 0, 0], thighR: [-10, 0, -6], shinR: [22, 0, 0] }],
+  ] },
   knockdown: { clip: 'Death01', layer: 'full', rate: 1.35, fade: 0.06, hold: true },
   get_up: { clip: 'Death01', layer: 'full', reverse: true, rate: 1.1, fade: 0.12 },
+  // --- player cover poses (S1)
+  cover_low: { clip: 'Crouch_Idle_Loop', layer: 'full', loop: true, hold: true, dur: 1.6, fade: 0.12, soft: true, poses: [
+    [0, { spine: [16, 0, 0], chest: [18, 0, 0], neck: [10, 0, 0], head: [14, 0, 0] }],
+    [0.5, { spine: [18, 0, 0], chest: [20, 0, 0], neck: [11, 0, 0], head: [15, 0, 0] }],
+    [1, { spine: [16, 0, 0], chest: [18, 0, 0], neck: [10, 0, 0], head: [14, 0, 0] }],
+  ] },
+  cover_high_r: { layer: 'upper', loop: true, hold: true, dur: 1.6, fade: 0.12, soft: true, poses: [
+    [0, { spine: [-4, 12, -3], chest: [-4, 16, -2], head: [0, -18, 0], armL: [-28, -10, -8], foreL: [-96, 0, 0], armR: [-32, 12, 6], foreR: [-104, 0, 0] }],
+    [0.5, { spine: [-3, 14, -2], chest: [-3, 18, -2], head: [1, -20, 0], armL: [-30, -10, -8], foreL: [-98, 0, 0], armR: [-34, 12, 6], foreR: [-106, 0, 0] }],
+    [1, { spine: [-4, 12, -3], chest: [-4, 16, -2], head: [0, -18, 0], armL: [-28, -10, -8], foreL: [-96, 0, 0], armR: [-32, 12, 6], foreR: [-104, 0, 0] }],
+  ] },
+  cover_high_l: { layer: 'upper', loop: true, hold: true, dur: 1.6, fade: 0.12, soft: true, poses: [
+    [0, { spine: [-4, -12, 3], chest: [-4, -16, 2], head: [0, 18, 0], armL: [-28, -12, -6], foreL: [-104, 0, 0], armR: [-32, 10, 8], foreR: [-96, 0, 0] }],
+    [0.5, { spine: [-3, -14, 2], chest: [-3, -18, 2], head: [1, 20, 0], armL: [-30, -12, -6], foreL: [-106, 0, 0], armR: [-34, 10, 8], foreR: [-98, 0, 0] }],
+    [1, { spine: [-4, -12, 3], chest: [-4, -16, 2], head: [0, 18, 0], armL: [-28, -12, -6], foreL: [-104, 0, 0], armR: [-32, 10, 8], foreR: [-96, 0, 0] }],
+  ] },
+  cover_blind_low: { layer: 'upper', loop: true, hold: true, dur: 0.6, fade: 0.08, soft: true, poses: [
+    [0, { spine: [12, -6, 0], chest: [14, -8, 0], head: [16, 4, 0], armR: [-142, 0, -16], foreR: [-16, 0, 0], armL: [-32, 0, 10], foreL: [-80, 0, 0] }],
+    [1, { spine: [12, -6, 0], chest: [14, -8, 0], head: [16, 4, 0], armR: [-142, 0, -16], foreR: [-16, 0, 0], armL: [-32, 0, 10], foreL: [-80, 0, 0] }],
+  ] },
+  cover_blind_high_r: { layer: 'upper', loop: true, hold: true, dur: 0.6, fade: 0.08, soft: true, poses: [
+    [0, { spine: [0, 10, 8], chest: [2, 14, 10], head: [4, -12, -6], armR: [-86, -24, -42], foreR: [-10, 0, 0], armL: [-26, 0, 8], foreL: [-82, 0, 0] }],
+    [1, { spine: [0, 10, 8], chest: [2, 14, 10], head: [4, -12, -6], armR: [-86, -24, -42], foreR: [-10, 0, 0], armL: [-26, 0, 8], foreL: [-82, 0, 0] }],
+  ] },
+  cover_blind_high_l: { layer: 'upper', loop: true, hold: true, dur: 0.6, fade: 0.08, soft: true, poses: [
+    [0, { spine: [0, -10, -8], chest: [2, -14, -10], head: [4, 12, 6], armR: [-86, 28, 30], foreR: [-12, 0, 0], armL: [-26, 0, 14], foreL: [-82, 0, 0] }],
+    [1, { spine: [0, -10, -8], chest: [2, -14, -10], head: [4, 12, 6], armR: [-86, 28, 30], foreR: [-12, 0, 0], armL: [-26, 0, 14], foreL: [-82, 0, 0] }],
+  ] },
   // --- reactions / civilians (asymmetric, organic weight & breathing loops — never mirrored statues)
   cower: { clip: 'Crouch_Idle_Loop', layer: 'full', loop: true, hold: true, dur: 1.4, fade: 0.2, poses: [
     [0, { spine: [10, -4, 3], chest: [20, -6, 4], neck: [14, 4, 0], head: [18, 8, -5], armL: [-112, 12, 34], foreL: [-116, 0, -14], armR: [-94, -10, -24], foreR: [-102, 0, 18] }],

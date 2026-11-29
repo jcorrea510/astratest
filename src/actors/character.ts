@@ -6,6 +6,7 @@ import { Human, type HumanTemplate, type Look } from './human';
 import { damp, dampAngle, wrapAngle } from '../core/rng';
 import { WATER_LEVEL } from '../world/citymap';
 import { sweepNow, sweepSubsteps } from './sweepLod';
+import type { HitReactionOut } from '../combat/hitReaction';
 let sweepIds = 0;
 
 export type Team = 'player' | 'civilian' | 'gang' | 'police';
@@ -79,6 +80,12 @@ export class Character {
   stepOffset = 0;
   /** Seconds left on the ground after a knockdown (no control; includes getting up). */
   downT = 0;
+  /** S5: seconds remaining downed crawling/writhing from a non-lethal torso/leg wound. */
+  woundedT = 0;
+  /** S5: seconds remaining limping from a non-lethal leg hit. */
+  limpT = 0;
+  /** S5: most recent non-lethal hit reaction action played (read by tests). */
+  lastReaction = '';
   private getUpAt = 0;
   /** Called at the contact frame of a melee move (see startMelee). */
   onMeleeStrike: ((kind: MeleeKind) => void) | null = null;
@@ -342,6 +349,7 @@ export class Character {
   kill() {
     if (!this.alive) return;
     this.setCrouching(false, true);
+    this.woundedT = 0; this.limpT = 0;
     if (this.ragdoll) { this.alive = false; this.deadTime = 0; this.downT = 0; this.ragdoll.o.getUp = false; this.human.setUpperMode('none'); return; } // already limp: the physics body carries on
     this.alive = false; this.deadTime = 0; this.downT = 0;
     const f = this.lastDamageFrom, hit = this.lastHit, h = this.human;
@@ -426,8 +434,46 @@ export class Character {
   joltT = 0; private joltX = 0; private joltZ = 0;
   revive(health = 100) {
     this.setCrouching(false, true);
-    this.alive = true; this.health = health; this.downT = 0; this.human.setState('loco'); this.human.stopAction(); this.deathStyle = ''; this.lastHit = null;
+    this.alive = true; this.health = health; this.downT = 0; this.woundedT = 0; this.limpT = 0; this.lastReaction = '';
+    this.human.setState('loco'); this.human.stopAction(); this.deathStyle = ''; this.lastHit = null;
     this.collider.setCollisionGroups(groups(G_CHAR, G_STATIC | G_CHAR));
+  }
+  /**
+   * S5: Applies a planned non-lethal firearm hit reaction (directional stagger, body-zone clutch, or downed wounded writhe).
+   * Independent of Blood & gore setting; zero heap allocations.
+   */
+  applyHitReaction(plan: HitReactionOut) {
+    if (!this.alive || this.inVehicle || this.ragdoll) return;
+    if (plan.limpDur > 0) this.limpT = Math.max(this.limpT, plan.limpDur);
+    if (plan.staggerPower > 0) {
+      const push = plan.staggerPower * (plan.woundedDown ? 1.8 : 1.35);
+      this.vel.x += plan.impulseX * push;
+      this.vel.z += plan.impulseZ * push;
+    }
+    if (this.downT > this.getUpAt) {
+      if (plan.woundedDur > 0) this.woundedT = Math.max(this.woundedT, plan.woundedDur);
+      this.downT = Math.min(8, Math.max(this.downT + 0.9, this.woundedT + 1.25));
+      this.knockT = Math.max(this.knockT, this.downT);
+      return;
+    }
+    if (plan.woundedDown) {
+      this.woundedT = Math.max(this.woundedT, plan.woundedDur);
+      this.downT = this.woundedT + 1.25;
+      this.getUpAt = 1.25;
+      this.knockT = Math.max(this.knockT, this.downT);
+      this.lastReaction = 'wounded_writhe';
+      this.human.playAction('wounded_writhe');
+      return;
+    }
+    if (plan.action) {
+      this.lastReaction = plan.action;
+      if (plan.action === 'clutch_leg' || plan.action.startsWith('stagger_')) {
+        this.knockT = Math.max(this.knockT, 0.45);
+        this.human.playAction(plan.action, { weight: 1 });
+      } else {
+        this.human.playAction(plan.action, { soft: plan.action === 'hit_light', weight: 0.95 });
+      }
+    }
   }
   /**
    * Reaction to a blow coming from (dx, dz) (attacker towards this character). power < 0.5 flinches, < 1 staggers
@@ -474,6 +520,8 @@ export class Character {
   updateVisual(dt: number) {
     const h = this.human;
     this.meleeLock -= dt; this.sinceMelee += dt;
+    if (this.woundedT > 0) this.woundedT = Math.max(0, this.woundedT - dt);
+    if (this.limpT > 0) this.limpT = Math.max(0, this.limpT - dt);
     if (this.meleeLock <= 0 && this.queuedMelee) { const w = this.queuedMelee; this.queuedMelee = null; this.startMelee(w); }
     if (this.downT > 0 && !this.ragdoll) {
       const before = this.downT; this.downT -= dt;

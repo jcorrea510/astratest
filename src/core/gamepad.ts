@@ -20,10 +20,10 @@ export interface PadLayout {
 }
 export const PAD_LAYOUTS: Record<PadContext, PadLayout> = {
   // LS move (click = crouch / stealth), RS camera (click = look behind), A sprint, X jump (LT + X = dodge roll), B reload / melee, Y enter vehicle + interact,
-  // LT aim, RT fire, LB weapon wheel (hold), RB give orders (hold), D-pad: up map, down interact, left / right previous / next weapon.
+  // LT aim, RT fire, LB weapon wheel (hold), RB take cover, D-pad: up map, down give orders (hold), left / right previous / next weapon.
   foot: {
     rtFire: 'always', ltAim: true,
-    buttons: { sprint: [0], jump: [2], reload: [1], enter: [3], interact: [3, 13], wheel: [4], orders: [5], crouch: [10], lookBehind: [11], map: [8, 12], pause: [9], prevWeapon: [14], nextWeapon: [15] },
+    buttons: { sprint: [0], jump: [2], reload: [1], enter: [3], interact: [3], wheel: [4], cover: [5], orders: [13], crouch: [10], lookBehind: [11], map: [8, 12], pause: [9], prevWeapon: [14], nextWeapon: [15] },
   },
   // RT accelerate, LT brake / reverse, LS steer, RB handbrake, LB aim (drive-by, RT fires), B camera, L3 horn, Y exit, X reload,
   // D-pad: left headlights, right radio, up light bar, down siren.
@@ -129,7 +129,7 @@ export function padActive(p: PadState): boolean {
 // ---- prompt glyphs: on a controller, every "E  Do the thing" prompt shows the pad button for that action instead ----
 let promptSrc: 'kbm' | 'pad' = 'kbm';
 export function setPromptSource(s: 'kbm' | 'pad') { promptSrc = s; }
-const PROMPT_FIRST: Action[] = ['interact', 'enter', 'orders', 'reload', 'jump', 'crouch', 'roll', 'map', 'wheel'];
+const PROMPT_FIRST: Action[] = ['interact', 'enter', 'cover', 'orders', 'reload', 'jump', 'crouch', 'roll', 'map', 'wheel'];
 function capOf(code: string): string { return code.replace(/^Key/, '').replace(/^Digit/, '').toUpperCase(); }
 /** The cap for a prompt's key: the keyboard label as given, or (playing on a pad) the button bound to the same action. */
 export function promptCap(label: string, bindings: Partial<Record<Action, string[]>>, ctx: PadContext = currentCtx): string {

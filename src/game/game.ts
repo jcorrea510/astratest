@@ -1,10 +1,15 @@
 /** Game orchestrator: owns the world, systems and the main loop. */
 import * as THREE from 'three';
-import { adsAssist, makeAssistOut } from '../combat/aimAssist';
+import {
+  adsAssist, makeAssistOut,
+  effectiveAimAssistMode, isAimThreat, selectLockTarget, selectSwitchTarget, lockPullStep,
+  LOCK_CONE_PARTIAL, LOCK_CONE_FULL, LOCK_RANGE, LOCK_SNAP_WINDOW, LOCK_FLICK_THRESH, CHEST_HEIGHT,
+  type LockCandidate,
+} from '../combat/aimAssist';
 import { shouldSkipRaf, nearestLamps } from './frameUtil';
 import { addPooledLight } from '../render/lightPool';
 import { Renderer, skipHiddenMatrices } from '../render/renderer';
-import { Physics, groups, ALL, G_STATIC, G_VEHICLE, G_PROP } from '../core/physics';
+import { RAPIER, Physics, groups, ALL, G_STATIC, G_VEHICLE, G_PROP } from '../core/physics';
 import { Input } from '../core/input';
 import type { Settings } from '../core/settings';
 import { distToPath } from '../world/westside';
@@ -70,6 +75,26 @@ export interface Pickup { id: number; kind: 'cash' | 'health' | 'armor' | 'ammo'
 export class Game {
   private aimAssistOut = makeAssistOut();
   private aimAssistV = new THREE.Vector3();
+  // S2: Zero-allocation target-lock scratch state
+  private lockPool: LockCandidate<Npc>[] = [];
+  private lockCands: LockCandidate<Npc>[] = [];
+  private lockTarget: Npc | null = null;
+  private lockSnapT = 0;
+  private lockNoLosT = 0;
+  private lockFlickLatch = false;
+  private wasAds = false;
+  private lockRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 });
+  private lockOpts = { cone: LOCK_CONE_PARTIAL, maxRange: LOCK_RANGE };
+  private lockHasLos = (_ref: Npc, tx: number, ty: number, tz: number) => {
+    const ox = this.aimAssistV.x, oy = this.aimAssistV.y, oz = this.aimAssistV.z;
+    const dx = tx - ox, dy = ty - oy, dz = tz - oz;
+    const dist = Math.hypot(dx, dy, dz);
+    if (dist < 0.25) return true;
+    this.lockRay.origin.x = ox; this.lockRay.origin.y = oy; this.lockRay.origin.z = oz;
+    this.lockRay.dir.x = dx / dist; this.lockRay.dir.y = dy / dist; this.lockRay.dir.z = dz / dist;
+    const hit = this.physics.world.castRay(this.lockRay, dist - 0.35, true, undefined, groups(0xffff, G_STATIC | G_VEHICLE));
+    return !hit;
+  };
   renderer: Renderer;
   physics = new Physics();
   input: Input;
@@ -237,6 +262,23 @@ export class Game {
       onArrest: (by) => { if (this.deathT < 0 && !this.playerVehicle) this.police.dispatch.beginArrest(by, this.player); }, copsLethal: () => this.police.lethal, copsHoldFire: (by) => this.police.dispatch.arresting || (!!by && !this.orders.clearShot(by.pos)), armedThreat: () => this.police.armedThreat, onWitness: () => { },
     }, this.audio);
     this.combat.onIgnite = c => this.pop.panicBurn(c);
+    // S1: Active player cover collider blocks enemy rounds passing through cover
+    this.combat.playerCoverCollider = () => this.playerCtl.coverCollider;
+    // S5: Arm hits can disarm armed NPCs (dropping their weapon as a pickup)
+    this.combat.isArmed = ch => {
+      for (const n of this.pop.npcs) if (n.char === ch) return n.weapon !== 'fists';
+      return false;
+    };
+    this.combat.onDisarm = ch => {
+      for (const n of this.pop.npcs) {
+        if (n.char === ch && n.weapon !== 'fists') {
+          const wid = n.weapon;
+          n.arm('fists', this.renderer.scene);
+          this.spawnPickup('weapon', WEAPONS[wid].clip || 12, ch.pos, wid);
+          break;
+        }
+      }
+    };
     this.ragdolls = new RagdollSystem(this.physics); this.pop.ragdolls = this.ragdolls;
     this.breakables = new Breakables(this.renderer.scene, this.physics, this.visuals.breakables, {
       onLamp: (i, on) => this.setLamp(i, on), sfx: (n, at, vol) => this.audio.play(n as 'crash', { pos: at, volume: vol }),
@@ -813,14 +855,90 @@ export class Game {
     if (!this.paused && !blocked && !this.orders.open) {
       const look = this.input.lookDelta(raw);
       const asst = this.aimAssistOut; asst.friction = 1; asst.dYaw = 0; asst.dPitch = 0;
-      const tgt = this.pcombat.aimTarget;
-      if (tgt && this.pcombat.aiming && this.pcombat.armed && !this.pcombat.scoped && !this.player.inVehicle && tgt.alive) {
+      const aimDevice = this.input.aimDevice();
+      const aimMode = effectiveAimAssistMode(this.settings.aimAssist, aimDevice);
+      this.pcombat.allowAimAssist = aimMode !== 'free';
+      const adsNow = this.playerCtl.aiming && this.pcombat.armed && !this.pcombat.scoped && !this.player.inVehicle && !this.player.ragdoll && this.player.alive;
+      if (aimMode !== 'free' && adsNow) {
         this.cam.camera.getWorldPosition(this.aimAssistV);
-        adsAssist(this.cam.yaw, this.cam.pitch, this.aimAssistV.x, this.aimAssistV.y, this.aimAssistV.z, tgt.pos.x, tgt.pos.y + 1.28, tgt.pos.z,
-          this.input.pad.connected && this.input.lookStickActive(), raw, asst);
+        const ox = this.aimAssistV.x, oy = this.aimAssistV.y, oz = this.aimAssistV.z;
+        const maxRange = Math.min(LOCK_RANGE, this.pcombat.inv.def.range);
+        if (!this.wasAds) {
+          this.fillLockCandidates();
+          this.lockOpts.cone = aimMode === 'full' ? LOCK_CONE_FULL : LOCK_CONE_PARTIAL;
+          this.lockOpts.maxRange = maxRange;
+          const pick = selectLockTarget(this.cam.yaw, this.cam.pitch, ox, oy, oz, this.lockCands, this.lockHasLos, this.lockOpts);
+          this.lockTarget = pick ? pick.ref : null;
+          this.lockSnapT = pick ? LOCK_SNAP_WINDOW : 0;
+          this.lockNoLosT = 0;
+          this.lockFlickLatch = false;
+        }
+        // Validate existing lock target
+        if (this.lockTarget) {
+          const lt = this.lockTarget;
+          const ltc = lt.char;
+          const stillThreat = lt.alive && !ltc.inVehicle && !lt.disposed && isAimThreat({
+            alive: lt.alive, role: lt.role, armed: lt.weapon !== 'fists',
+            attacking: lt.hostile || lt.brain === 'combat' || lt.brain === 'chase' || lt.brain === 'fight',
+            heat: this.police.heat,
+          });
+          const tx = ltc.pos.x, ty = ltc.pos.y + CHEST_HEIGHT, tz = ltc.pos.z;
+          if (!stillThreat || Math.hypot(tx - ox, ty - oy, tz - oz) > maxRange * 1.15) {
+            this.lockTarget = null;
+          } else if (!this.lockHasLos(lt, tx, ty, tz)) {
+            this.lockNoLosT += raw;
+            if (this.lockNoLosT > 0.35) this.lockTarget = null;
+          } else {
+            this.lockNoLosT = 0;
+          }
+        }
+        // Right-stick horizontal flick switches lock to next visible threat left/right
+        const stick = this.input.padLookStick();
+        if (Math.abs(stick.x) >= LOCK_FLICK_THRESH && !this.lockFlickLatch) {
+          this.lockFlickLatch = true;
+          this.fillLockCandidates();
+          this.lockOpts.cone = Math.PI * 0.24;
+          this.lockOpts.maxRange = maxRange;
+          const next = selectSwitchTarget(
+            this.cam.yaw, this.cam.pitch, ox, oy, oz, this.lockCands,
+            this.lockTarget, stick.x > 0 ? 1 : -1, this.lockHasLos, this.lockOpts,
+          );
+          if (next) {
+            this.lockTarget = next.ref;
+            this.lockSnapT = LOCK_SNAP_WINDOW;
+            this.lockNoLosT = 0;
+          }
+        } else if (Math.abs(stick.x) < 0.35) {
+          this.lockFlickLatch = false;
+        }
+        if (this.lockSnapT > 0) this.lockSnapT = Math.max(0, this.lockSnapT - raw);
+        if (this.lockTarget) {
+          const ltc = this.lockTarget.char;
+          const pitchNudged = Math.abs(stick.y) > 0.12 || Math.abs(look.y) > 1.5;
+          lockPullStep(
+            this.cam.yaw, this.cam.pitch, ox, oy, oz,
+            ltc.pos.x, ltc.pos.y + CHEST_HEIGHT, ltc.pos.z,
+            aimMode, this.lockSnapT > 0, pitchNudged, raw, asst,
+          );
+        } else {
+          const tgt = this.pcombat.aimTarget;
+          if (tgt && tgt.alive && tgt.team !== 'civilian') {
+            adsAssist(this.cam.yaw, this.cam.pitch, ox, oy, oz, tgt.pos.x, tgt.pos.y + CHEST_HEIGHT, tgt.pos.z,
+              aimDevice !== 'mouse' && this.input.lookStickActive(), raw, asst);
+          }
+        }
+      } else {
+        this.lockTarget = null;
+        this.lockSnapT = 0;
+        this.lockNoLosT = 0;
+        this.lockFlickLatch = false;
       }
+      this.wasAds = adsNow;
       this.cam.addInput(look.x * asst.friction, look.y * asst.friction, this.settings.sensitivity * this.pcombat.lookScale, this.settings.invertY);
       this.cam.yaw += asst.dYaw; this.cam.pitch += asst.dPitch;
+    } else {
+      this.lockTarget = null;
+      this.wasAds = false;
     }
     if (!this.paused && !blocked && this.input.justPressed('enter')) this.toggleVehicle();
     const handled = this.carEntry.update(dt);
@@ -846,14 +964,18 @@ export class Game {
     } else {
       if (!handled) { this.playerCtl.updateAnimation(); this.player.updateVisual(dt); }
       if (!blocked && this.input.justPressed('camera')) {
-        if (this.pcombat.aiming && this.pcombat.armed) this.cam.toggleShoulder();
+        if (this.playerCtl.inCover) { this.playerCtl.toggleCoverSide(); this.cam.toggleShoulder(); }
+        else if (this.pcombat.aiming && this.pcombat.armed) this.cam.toggleShoulder();
         else this.cam.zoomLevel = (this.cam.zoomLevel + 1) % 2;
       }
-      if (!blocked && this.input.justPressed('shoulder')) this.cam.toggleShoulder();
+      if (!blocked && this.input.justPressed('shoulder')) {
+        if (this.playerCtl.inCover) this.playerCtl.toggleCoverSide();
+        this.cam.toggleShoulder();
+      }
     }
     this.orders.update(dt, raw, blocked);
     this.updateHurtFx(dt);
-    this.pcombat.update(dt, blocked || this.paused || this.carEntry.active || this.taxi.riding, () => this.pop.characters(), () => this.vehicles.list);
+    this.pcombat.update(dt, blocked || this.paused || this.carEntry.active || this.taxi.riding || this.orders.open, () => this.pop.characters(), () => this.vehicles.list);
     this.combat.update(dt);
     this.explosives?.update(dt, this.player.pos);
     this.pop.shadowBudget = this.renderer.quality.shadowMap >= 3072 ? 26 : 16;
@@ -916,6 +1038,34 @@ export class Game {
       const w = this.visuals.ferris; w.rotation.z += dt * 0.05;
       for (const g of w.userData.gondolas as THREE.Object3D[]) g.rotation.z = -w.rotation.z;
       (w.userData.ringMat as THREE.MeshStandardMaterial).emissiveIntensity = this.renderer.skyState.night * 2.2;
+    }
+  }
+  /** S2: Populates the reusable lock-candidate buffer from active on-foot NPCs (zero per-frame allocations). */
+  private fillLockCandidates() {
+    const out = this.lockCands;
+    out.length = 0;
+    const heat = this.police.heat;
+    let pi = 0;
+    for (const n of this.pop.npcs) {
+      if (!n.alive || n.disposed || n.char.inVehicle) continue;
+      let item = this.lockPool[pi];
+      if (!item) {
+        item = this.lockPool[pi] = {
+          ref: n, x: 0, y: 0, z: 0,
+          threat: { alive: true, role: 'civilian', armed: false, attacking: false, heat: 0 },
+        };
+      }
+      pi++;
+      item.ref = n;
+      item.x = n.char.pos.x;
+      item.y = n.char.pos.y + CHEST_HEIGHT;
+      item.z = n.char.pos.z;
+      item.threat.alive = true;
+      item.threat.role = n.role;
+      item.threat.armed = n.weapon !== 'fists';
+      item.threat.attacking = n.hostile || n.brain === 'combat' || n.brain === 'chase' || n.brain === 'fight';
+      item.threat.heat = heat;
+      out.push(item);
     }
   }
   private extra(name: 'hitThud' | 'earRing', volume: number) { (this.audio as unknown as Partial<{ playExtra(n: string, o?: { volume?: number }): void }>).playExtra?.(name, { volume }); }

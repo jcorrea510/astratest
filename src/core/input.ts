@@ -25,6 +25,9 @@ export class Input {
   pad: PadState = { ...EMPTY_PAD, buttons: [] };
   private padPrev: PadState = { ...EMPTY_PAD, buttons: [] };
   lastSource: ActionSource = 'kbm';
+  /** True when the most recent aim/move interaction came from on-screen touch controls. */
+  private touchUsed = false;
+  private _rs = { x: 0, y: 0 };
   /** What the gamepad buttons mean right now; the game sets it each frame (on foot / in a car / in a helicopter). */
   private _padCtx: PadContext = 'foot';
   get padContext(): PadContext { return this._padCtx; }
@@ -39,7 +42,7 @@ export class Input {
       if (this.captureCb) { e.preventDefault(); const cb = this.captureCb; this.captureCb = null; cb(e.code); return; }
       if (['Tab', 'Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ControlLeft'].includes(e.code) && this.enabled) e.preventDefault();
       if (!e.repeat) { this.pressed.add(e.code); if (this.settings.aimToggle && this.enabled && this.codes('aim').includes(e.code)) this.aimLatch = !this.aimLatch; }
-      this.down.add(e.code); this.lastSource = 'kbm';
+      this.down.add(e.code); this.lastSource = 'kbm'; this.touchUsed = false;
     });
     window.addEventListener('keyup', e => { this.down.delete(e.code); this.released.add(e.code); });
     window.addEventListener('blur', () => { for (const c of this.down) this.released.add(c); this.down.clear(); });
@@ -47,12 +50,12 @@ export class Input {
       const code = `Mouse${e.button}`;
       if (this.captureCb) { e.preventDefault(); const cb = this.captureCb; this.captureCb = null; cb(code); return; }
       if (e.target !== canvas && !this.locked) return;
-      this.down.add(code); this.pressed.add(code); this.lastSource = 'kbm';
+      this.down.add(code); this.pressed.add(code); this.lastSource = 'kbm'; this.touchUsed = false;
       if (this.settings.aimToggle && this.codes('aim').includes(code)) this.aimLatch = !this.aimLatch;
     });
     window.addEventListener('mouseup', e => { const code = `Mouse${e.button}`; this.down.delete(code); this.released.add(code); });
     window.addEventListener('contextmenu', e => { if (e.target === canvas || this.locked) e.preventDefault(); });
-    window.addEventListener('mousemove', e => { if (this.locked) { this.mouseDX += e.movementX; this.mouseDY += e.movementY; } });
+    window.addEventListener('mousemove', e => { if (this.locked) { this.mouseDX += e.movementX; this.mouseDY += e.movementY; this.touchUsed = false; } });
     window.addEventListener('wheel', e => {
       if (!this.locked) return;
       // Round 7: a trackpad (smooth pixel deltas, sideways too) steers the aim while aiming instead of switching weapons
@@ -135,6 +138,17 @@ export class Input {
   }
   /** True while the right stick is pushed past the deadzone (aim assist pulls only then). */
   lookStickActive(): boolean { return Math.abs(this.pad.rx) + Math.abs(this.pad.ry) > this.padDz(); }
+  /** Active aiming input device: mouse, gamepad, or touch. */
+  aimDevice(): 'mouse' | 'pad' | 'touch' {
+    if (this.lastSource === 'pad') return 'pad';
+    if (this.touchUsed || (this.touchActive && this.touchHeld.size > 0)) return 'touch';
+    return 'mouse';
+  }
+  /** Radial-deadzoned right stick axes in [-1, 1] (reuses a scratch object; zero per-frame allocations). */
+  padLookStick(): { x: number; y: number } {
+    if (!this.pad.connected) { this._rs.x = 0; this._rs.y = 0; return this._rs; }
+    return radialDeadzone(this.pad.rx, this.pad.ry, this.padDz(), this._rs);
+  }
   /** Look delta in "mouse pixel" units for this frame. */
   lookDelta(dt: number): { x: number; y: number } {
     let x = this.mouseDX, y = this.mouseDY;
@@ -161,7 +175,7 @@ export class Input {
     this.pad = readPad();
     setPadOverrides(this.settings.padBindings);
     if (this.pad.connected) setPadFamilyFromId(this.pad.id);
-    if (padActive(this.pad)) this.lastSource = 'pad';
+    if (padActive(this.pad)) { this.lastSource = 'pad'; this.touchUsed = false; }
   }
   /** Call at the end of every frame. */
   endFrame() {
@@ -172,15 +186,15 @@ export class Input {
   }
   /** Touch: a button went down / up. A tap shorter than a frame still reads as held for that frame. */
   setTouchAction(a: Action, down: boolean) {
-    if (down) { this.touchDeferred.delete(a); if (!this.touchHeld.has(a)) this.touchPressed.add(a); this.touchHeld.add(a); this.lastSource = 'kbm'; return; }
+    if (down) { this.touchDeferred.delete(a); if (!this.touchHeld.has(a)) this.touchPressed.add(a); this.touchHeld.add(a); this.lastSource = 'kbm'; this.touchUsed = true; return; }
     if (!this.touchHeld.has(a)) return;
     if (this.touchPressed.has(a)) { this.touchDeferred.add(a); return; }
     this.touchHeld.delete(a); this.touchReleased.add(a);
   }
   touchIsHeld(a: Action): boolean { return this.touchHeld.has(a); }
-  setTouchMove(x: number, y: number) { this.touchMove.x = x; this.touchMove.y = y; }
+  setTouchMove(x: number, y: number) { this.touchMove.x = x; this.touchMove.y = y; if (x !== 0 || y !== 0) this.touchUsed = true; }
   /** Touch drag-look, in mouse-pixel units. */
-  addLook(dx: number, dy: number) { this.mouseDX += dx; this.mouseDY += dy; }
+  addLook(dx: number, dy: number) { this.mouseDX += dx; this.mouseDY += dy; if (dx !== 0 || dy !== 0) this.touchUsed = true; }
   clearTouch() { this.touchHeld.clear(); this.touchPressed.clear(); this.touchDeferred.clear(); this.touchMove.x = 0; this.touchMove.y = 0; }
   /** Scripted input helpers (used by automated playtests). */
   press(code: string) { this.pressed.add(code); this.scripted.add(code); }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { Inventory, WEAPONS, WEAPON_ORDER, CATEGORY_ORDER, falloffAt } from './weapons';
+import { Inventory, WEAPONS, WEAPON_ORDER, CATEGORY_ORDER, falloffAt, weaponSlot } from './weapons';
 
 describe('weapon defs', () => {
   it('has 18+ guns across every wheel category, each with original names and sane numbers', () => {
@@ -56,5 +56,27 @@ describe('weapon defs', () => {
   it('loads old saves with unknown / missing weapons', () => {
     const inv = new Inventory(); inv.load({ weapons: { pistol: { owned: true, clip: 5, reserve: 10 }, laser: { owned: true, clip: 1, reserve: 1 } }, current: 'pistol' });
     expect(inv.current).toBe('pistol'); expect(inv.weapons.sniper.owned).toBe(false); expect(inv.weapons.fists.owned).toBe(true);
+  });
+  it('maps weapons to slots 1..9 and cycles within a slot on repeat presses', () => {
+    expect(weaponSlot('fists')).toBe(1); expect(weaponSlot('bat')).toBe(1);
+    expect(weaponSlot('pistol')).toBe(2); expect(weaponSlot('revolver')).toBe(2);
+    expect(weaponSlot('smg')).toBe(3);
+    expect(weaponSlot('shotgun')).toBe(4);
+    expect(weaponSlot('carbine')).toBe(5); expect(weaponSlot('rifle')).toBe(5);
+    expect(weaponSlot('marksman')).toBe(6); expect(weaponSlot('sniper')).toBe(6);
+    expect(weaponSlot('lmg')).toBe(7); expect(weaponSlot('rpg')).toBe(7);
+    expect(weaponSlot('grenade')).toBe(8); expect(weaponSlot('molotov')).toBe(8);
+    const inv = new Inventory();
+    inv.give('pistol', 30); inv.give('revolver', 12); inv.give('carbine', 60); inv.give('sniper', 10);
+    expect(inv.current).toBe('fists');
+    expect(inv.selectSlot(2)).toBe(true); expect(inv.current).toBe('pistol');
+    expect(inv.selectSlot(2)).toBe(true); expect(inv.current).toBe('revolver');
+    expect(inv.selectSlot(2)).toBe(true); expect(inv.current).toBe('pistol');
+    expect(inv.selectSlot(5)).toBe(true); expect(inv.current).toBe('carbine');
+    expect(inv.selectSlot(6)).toBe(true); expect(inv.current).toBe('sniper');
+    expect(inv.selectSlot(1)).toBe(true); expect(inv.current).toBe('fists');
+    // Unowned slot does nothing
+    expect(inv.selectSlot(4)).toBe(false); expect(inv.current).toBe('fists');
+    expect(inv.selectSlot(9)).toBe(false); expect(inv.current).toBe('fists');
   });
 });

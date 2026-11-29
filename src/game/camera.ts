@@ -75,8 +75,8 @@ export class CameraRig {
   /** Active over-the-shoulder side (+1 right, -1 left) for corner peeking while aiming. */
   aimSide: 1 | -1 = 1;
   toggleShoulder() { this.aimSide = this.aimSide === 1 ? -1 : 1; }
-  /** On-foot motion fed by the player controller each step: sprint blend 0..1, crouch blend 0..1, ground speed, step phase (cycles), airborne. */
-  foot = { sprint: 0, crouch: 0, speed: 0, stepPhase: 0, airborne: false, falling: false };
+  /** On-foot motion fed by the player controller each step: sprint blend 0..1, crouch blend 0..1, ground speed, step phase (cycles), airborne, cover state. */
+  foot = { sprint: 0, crouch: 0, speed: 0, stepPhase: 0, airborne: false, falling: false, coverActive: false, coverSide: 1 as 1 | -1, coverPeek: 0 };
   private sprintBlend = 0;
   private crouchBlend = 0;
   private bobAmp = 0;
@@ -132,9 +132,10 @@ export class CameraRig {
     if (this.haveFocus && isTeleport(this.lastFocus, focus)) { this.initialized = false; this.hasClear = false; this.dist = mode === 'vehicle' ? 6.6 * (opts.vehicleSize ?? 1) : mode === 'aim' ? 2.0 : 4.2; this.dynDist = 0; this.dynYaw = 0; this.dynRoll = 0; }
     this.lastFocus.copy(focus); this.haveFocus = true;
     const ms = motionScale();
-    let targetDist = 4.2, height = 1.55, shoulderT = 0.45 * this.aimSide, fovT = 0;
+    const side = (mode === 'foot' || mode === 'aim') && this.foot.coverActive ? this.foot.coverSide : this.aimSide;
+    let targetDist = 4.2, height = 1.55, shoulderT = (this.foot.coverActive ? 0.68 : 0.45) * side, fovT = 0;
     let wantDynDist = 0, wantDynYaw = 0, wantDynRoll = 0;
-    if (mode === 'aim') { targetDist = 1.95; shoulderT = 0.72 * this.aimSide; height = 1.6; fovT = -13; }
+    if (mode === 'aim') { targetDist = 1.95; shoulderT = (this.foot.coverActive ? 0.78 + this.foot.coverPeek * 0.16 : 0.72) * side; height = 1.6; fovT = -13; }
     else if (mode === 'vehicle') {
       const size = opts.vehicleSize ?? 1;
       targetDist = (6.6 + this.zoomLevel * 2.5) * size; height = 1.5 * size + 0.4; shoulderT = 0;

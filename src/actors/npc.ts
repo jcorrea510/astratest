@@ -200,6 +200,19 @@ export class NpcBrainRunner {
   update(n: Npc, dt: number) {
     const c = n.char, env = this.env, t = env.time();
     if (!c.alive) { n.brain = 'dead'; return; }
+    // S5: downed from a non-lethal torso/leg wound: crawl slowly away while writhing, unable to fire until back up
+    if (c.woundedT > 0) {
+      n.cooldown = Math.max(n.cooldown, 0.4);
+      const from = n.target?.pos ?? env.player.pos;
+      tv.set(c.pos.x - from.x, 0, c.pos.z - from.z);
+      const d = tv.length();
+      if (d > 0.05) tv.multiplyScalar(0.65 / d); else tv.set(0, 0, 0);
+      c.move(tv, dt, false);
+      c.human.setUpperMode('loco');
+      c.twist = 0;
+      if (c.swept) n.lastPos.copy(c.pos);
+      return;
+    }
     n.think -= dt; n.cooldown -= dt; n.stateT += dt; n.actCool -= dt;
     if (n.reactCool > 0) n.reactCool -= dt;
     if (n.yieldT > 0) n.yieldT -= dt;
@@ -438,7 +451,7 @@ export class NpcBrainRunner {
         }
         // Shooting (nobody fires while a colleague is arresting the suspect: the bullets would hit the officer)
         const tuckedInCover = n.role === 'police' && n.crouching && !!n.coverPoint && !n.peeking && d > 9;
-        if (seeing && d < w.range && !tuckedInCover && !(n.role === 'police' && env.copsHoldFire?.(n))) {
+        if (seeing && d < w.range && !tuckedInCover && c.downT <= 0 && !(n.role === 'police' && env.copsHoldFire?.(n))) {
           aiming = true;
           faceYaw = Math.atan2(tgt.pos.x - c.pos.x, tgt.pos.z - c.pos.z);
           const facingOk = Math.abs(wrapAngle(faceYaw - c.yaw)) < 0.35;
@@ -497,6 +510,7 @@ export class NpcBrainRunner {
       if (n.mspeed < 0.08 && speed === 0) { n.mspeed = 0; speed = 0; }
       else if (n.mdir.lengthSq() > 1e-4) { desired.copy(n.mdir); speed = n.mspeed; }
     } else n.mspeed = speed;
+    if (c.limpT > 0 && speed > 0) speed = Math.min(speed, 2.2);
     // Movement with simple stuck recovery
     if (speed > 0) {
       if (n.sideT > 0) {
