@@ -24,7 +24,8 @@ Captured from the current build in software rendering; a real GPU looks the same
 - **Two ways to play:** *Regular* starts you with fists and $400: hold up stores for cash, buy guns at Tidewater Arms
   and cars at Redline Motors, and work through goals. *Free Roam* (sandbox) gives you $2,500 and a tools panel: wanted
   level, police ignore you, time of day, traffic and pedestrian density, spawn any vehicle, repair, teleport.
-- **On foot:** walk, jog and sprint with stamina, jumps, climbing onto cars and low walls, dodge rolls, swimming,
+- **On foot:** walk, jog and sprint with weight (braced stops, running pivots, planted feet), crouch to sneak past
+  people and police, jumps, climbing onto cars and low walls, dodge rolls, swimming,
   over-the-shoulder aiming with shoulder swap, fist fights and ordering people around (kneel, hands up, follow, get in).
 - **Driving:** 20+ vehicles from city cars to supercars, buses, police, SWAT, army trucks and a tank, plus helicopters.
   Load-sensitive tyres, handbrake drifts, a gearbox, body roll and dive, deformable damage, breakable glass, wall
@@ -51,7 +52,8 @@ Keyboard and mouse bindings can be changed in **Settings > Key Bindings**, gamep
 | Aim | Right mouse | LT |
 | Sprint | Left Shift | A |
 | Jump / handbrake | Space | X / RB |
-| Dodge roll | C | L3 |
+| Crouch / sneak (toggle) | C | L3 |
+| Dodge roll | X (or jump while aiming) | LT + X |
 | Enter / exit vehicle | F | Y |
 | Interact / shop | E | Y or D-pad down |
 | Reload | R | B |

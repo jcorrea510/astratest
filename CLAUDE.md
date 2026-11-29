@@ -4,7 +4,7 @@ Browser open-world crime sandbox (original IP, Teen). Vite 7 + TypeScript strict
 Live: https://jcorrea510.github.io/astratest/ (GitHub Actions deploys `main` after tests). One branch: `main` (work on a short-lived
 branch, merge through a PR once CI is green, delete it after). `gh-pages` is the deploy output: never edit it by hand.
 Target: GTA V-level feel, hyper-realistic, not cartoony; M1 Air / M4 iPad must stay at 60 fps on Medium.
-Status: docs/PROGRESS.md. Open work: docs/prompts/gemini-gta-level.md (measured gaps, Batches 2-6 not done yet).
+Status: docs/PROGRESS.md. Open work: docs/prompts/gemini-gta-level.md (measured gaps, Batches 3-6 not done yet).
 
 ## Standing rules from the owner (always apply)
 - Owner (21 Nov): bugs the owner reports are fixed by the lead personally (no subagents for those); measure with a headless probe first.

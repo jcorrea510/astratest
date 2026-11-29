@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-11-28: On foot
+
+- Movement has weight: a jog takes half a second to build, a sprint about a second, and stopping from a sprint plants a
+  foot and leans back over about three metres. Reversing while running plays a pivot; small turns stay quick.
+- Feet stay planted on the ground instead of sliding, standing still and while running.
+- Crouch (C, or L3 on a pad) to sneak: slower and lower, and people and police notice you from roughly half as far.
+  The dodge roll moved to X (or jump while aiming).
+- People stand with relaxed arms and loose hands, with natural fingertips.
+
 ## 2026-11-28: Driving feel and crashes
 
 - Scraping a wall or barrier now slows the car, throws sparks and makes a grinding sound, and the car no longer climbs
