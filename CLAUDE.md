@@ -4,7 +4,7 @@ Browser open-world crime sandbox (original IP, Teen). Vite 7 + TypeScript strict
 Live: https://jcorrea510.github.io/astratest/ (GitHub Actions deploys `main` after tests). One branch: `main` (work on a short-lived
 branch, merge through a PR once CI is green, delete it after). `gh-pages` is the deploy output: never edit it by hand.
 Target: GTA V-level feel, hyper-realistic, not cartoony; M1 Air / M4 iPad must stay at 60 fps on Medium.
-Status: docs/PROGRESS.md. Open work: docs/prompts/gemini-gta-level.md (measured gaps, Batches 3-6 not done yet).
+Status: docs/PROGRESS.md. Open work: docs/prompts/gemini-gta-level.md (measured gaps, Batches 4-6 not done yet).
 
 ## Standing rules from the owner (always apply)
 - Owner (21 Nov): bugs the owner reports are fixed by the lead personally (no subagents for those); measure with a headless probe first.
@@ -41,8 +41,8 @@ package-lock.json. Read only the part of a big file you need (grep first, then R
   (doors/seats/glass API: setDoor, doorIndex, doorWorldPos, seatWorldPos, seatLocal, glassAt, breakGlass, setTurret), vehiclePhysics
   (ray-cast tyres), helicopter* (flight model, model, manager).
 - combat/: weapons (18 guns + melee + throwables), weaponModels, combat (trace, hitPerson zone damage, projectiles, explosions),
-  hitzones (bone capsules), aim (camera-ray aim point), wheelSlots, dismember (limb severing rules; render/blood draws it).
-- game/: game (orchestrator + main loop), player, camera, playerCombat, carEntry (walk-to-door/carjack/hotwire state machine),
+  hitzones (bone capsules), hitReaction (stagger/wound plans), aim (camera-ray aim point), aimAssist (lock-on), wheelSlots, dismember (limb severing rules; render/blood draws it).
+- game/: game (orchestrator + main loop), player, cover (player cover geometry), camera, playerCombat, carEntry (walk-to-door/carjack/hotwire state machine),
   vehicles (manager), traffic, population, police (heat 0-5), robbery (store hold-ups), activities (shops, garage, postcards, jumps),
   places (named spots, HELIPADS), modes (Regular: earn money, goals; Free Roam: sandbox tools panel), sandbox, save, missions (story — disabled, kept for later),
   storeExtras (register, cases, bank job: guard/drill/deposit boxes/bag), garageBay + bays (drive-in garage halls, paused menu ui/garageMenu).

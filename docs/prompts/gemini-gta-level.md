@@ -5,8 +5,8 @@ How to use: paste everything below the line into AI Studio as the first message.
 batch you're working on. Send one batch at a time ("Do Batch 2"), apply its changes, run the commands it gives you,
 paste back any failures, then move to the next batch. Have it commit to a branch, not `main`, and merge only once CI is green.
 
-Status: Batch 1 (driving) and Batch 2 (on foot) are done (28 Nov). Batches 3-6 are open. When you paste the prompt,
-drop the Batch 1 and 2 sections and their baseline rows.
+Status: Batches 1 (driving), 2 (on foot) and 3 (combat) are done (28-29 Nov). Batches 4-6 are open. When you paste
+the prompt, drop the Batch 1-3 sections and their baseline rows.
 
 ---
 

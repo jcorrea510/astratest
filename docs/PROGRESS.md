@@ -2,6 +2,15 @@
 
 Resume: read CLAUDE.md and this file, then continue the open items. Owner rules are in CLAUDE.md.
 
+## Batch 3 combat (29 Nov): Gemini commit 05fa5a4 + fixes
+- Gemini: player cover (Q / pad RB: snap, slide, peek and aim, blind fire, cover to cover, corner side swap, tucked
+  cover blocks enemy rounds), aim assist modes Free / Assisted partial / full (snap to chest, stick-flick target switch,
+  threats only, off on mouse), number keys pick weapons by type, hit reactions (directional stagger, clutch, limp,
+  wounded crawl, arm hits disarm). Pad: orders moved from RB to D-pad down. S4's stray HUD line no longer reproduces.
+- Fixes: crouched in low cover the player folded double facing the camera, head at the ground (forward bend on a
+  leaning crouch clip); now upright and side-on toward the open side, same for blind fire (game/coverPose.test). Its
+  e2e spec was flaky: S5 left a gang NPC standing where S1 takes cover; tests now clean up what they spawn.
+
 ## Batch 2 on foot (28 Nov): Gemini commit 75063e8 + fixes
 - Gemini: momentum curves (jog 0.48 s, sprint 1.0 s, braced stop 0.82 s / 3.0 m), pivot, crouch/stealth (C/L3, capsule
   0.28, camera -0.44 m, notice ranges x0.45-0.7), roll on X, foot-plant IK, idle arm adduction, relaxed fingers.
@@ -22,8 +31,6 @@ Resume: read CLAUDE.md and this file, then continue the open items. Owner rules 
   root probes and dead code.
 
 ## Open (measured; details and acceptance checks in docs/prompts/gemini-gta-level.md)
-- Combat (Batch 3): no player cover system, no lock-on aim assist, number keys don't pick weapons, stray HUD line while
-  aiming at the left edge, weak hit reactions.
 - AI drivers (Batch 4): 40-62 % of cars stopped at any moment near spawn (mean 5-11 mph); no driver personalities; no
   road rage when rammed.
 - Pedestrians (Batch 5): head-on pairs can walk in place for 20 s; no groups, joggers or conversations; no voice barks.

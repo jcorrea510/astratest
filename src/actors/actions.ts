@@ -117,10 +117,12 @@ export const ACTIONS: Record<string, ActionDef> = {
   knockdown: { clip: 'Death01', layer: 'full', rate: 1.35, fade: 0.06, hold: true },
   get_up: { clip: 'Death01', layer: 'full', reverse: true, rate: 1.1, fade: 0.12 },
   // --- player cover poses (S1)
+  // Back to the cover, crouched upright and alert: Crouch_Idle_Loop already leans forward, so the spine straightens and the
+  // head comes up (a forward bend on top of it folded the body double, head down at the ground).
   cover_low: { clip: 'Crouch_Idle_Loop', layer: 'full', loop: true, hold: true, dur: 1.6, fade: 0.12, soft: true, poses: [
-    [0, { spine: [16, 0, 0], chest: [18, 0, 0], neck: [10, 0, 0], head: [14, 0, 0] }],
-    [0.5, { spine: [18, 0, 0], chest: [20, 0, 0], neck: [11, 0, 0], head: [15, 0, 0] }],
-    [1, { spine: [16, 0, 0], chest: [18, 0, 0], neck: [10, 0, 0], head: [14, 0, 0] }],
+    [0, { spine: [-10, 0, 0], chest: [-8, 0, 0], neck: [-6, 0, 0], head: [-8, 0, 0] }],
+    [0.5, { spine: [-9, 0, 0], chest: [-7, 0, 0], neck: [-6, 0, 0], head: [-7, 0, 0] }],
+    [1, { spine: [-10, 0, 0], chest: [-8, 0, 0], neck: [-6, 0, 0], head: [-8, 0, 0] }],
   ] },
   cover_high_r: { layer: 'upper', loop: true, hold: true, dur: 1.6, fade: 0.12, soft: true, poses: [
     [0, { spine: [-4, 12, -3], chest: [-4, 16, -2], head: [0, -18, 0], armL: [-28, -10, -8], foreL: [-96, 0, 0], armR: [-32, 12, 6], foreR: [-104, 0, 0] }],
@@ -133,8 +135,8 @@ export const ACTIONS: Record<string, ActionDef> = {
     [1, { spine: [-4, -12, 3], chest: [-4, -16, 2], head: [0, 18, 0], armL: [-28, -12, -6], foreL: [-104, 0, 0], armR: [-32, 10, 8], foreR: [-96, 0, 0] }],
   ] },
   cover_blind_low: { layer: 'upper', loop: true, hold: true, dur: 0.6, fade: 0.08, soft: true, poses: [
-    [0, { spine: [12, -6, 0], chest: [14, -8, 0], head: [16, 4, 0], armR: [-142, 0, -16], foreR: [-16, 0, 0], armL: [-32, 0, 10], foreL: [-80, 0, 0] }],
-    [1, { spine: [12, -6, 0], chest: [14, -8, 0], head: [16, 4, 0], armR: [-142, 0, -16], foreR: [-16, 0, 0], armL: [-32, 0, 10], foreL: [-80, 0, 0] }],
+    [0, { spine: [-8, -6, 0], chest: [-6, -8, 0], head: [-4, 4, 0], armR: [-142, 0, -16], foreR: [-16, 0, 0], armL: [-32, 0, 10], foreL: [-80, 0, 0] }],
+    [1, { spine: [-8, -6, 0], chest: [-6, -8, 0], head: [-4, 4, 0], armR: [-142, 0, -16], foreR: [-16, 0, 0], armL: [-32, 0, 10], foreL: [-80, 0, 0] }],
   ] },
   cover_blind_high_r: { layer: 'upper', loop: true, hold: true, dur: 0.6, fade: 0.08, soft: true, poses: [
     [0, { spine: [0, 10, 8], chest: [2, 14, 10], head: [4, -12, -6], armR: [-86, -24, -42], foreR: [-10, 0, 0], armL: [-26, 0, 8], foreL: [-82, 0, 0] }],
