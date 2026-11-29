@@ -73,6 +73,10 @@ test.describe.serial('Batch 3 combat & shooting', () => {
       const g = (window as any).__game;
       for (const code of ['Mouse0', 'Mouse2', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ']) g.input.release(code);
       g.playerCtl.exitCover(true);
+      // each test removes what the last one spawned (a leftover gang NPC from S5 stood right where S1 takes cover)
+      for (const n of (window as any).__b3npcs ?? []) g.pop.remove(n);
+      for (const v of (window as any).__b3cars ?? []) g.vehicles.remove(v);
+      (window as any).__b3npcs = []; (window as any).__b3cars = [];
       g.player.health = 100;
       g.settings.blood = true;
       g.police.clear?.();
@@ -204,7 +208,7 @@ test.describe.serial('Batch 3 combat & shooting', () => {
       const tx = g.player.pos.x + Math.sin(yaw) * 7;
       const tz = g.player.pos.z + Math.cos(yaw) * 7;
       const n = g.pop.spawn('gang', tx, tz, g.player.pos.y + 0.2);
-      n.persistent = true;
+      n.persistent = true; (window as any).__b3npcs.push(n);
       n.brain = 'scripted';
       n.arm('pistol', g.renderer.scene);
       n.char.yaw = yaw + Math.PI;
@@ -229,7 +233,7 @@ test.describe.serial('Batch 3 combat & shooting', () => {
       // Move first NPC aside and spawn a second NPC on the same clear LOS spot, then shoot the left thigh bone midpoint
       n.char.setPosition(tx + 40, g.player.pos.y + 0.2, tz + 40);
       const n2 = g.pop.spawn('gang', tx, tz, g.player.pos.y + 0.2);
-      n2.persistent = true;
+      n2.persistent = true; (window as any).__b3npcs.push(n2);
       n2.brain = 'scripted';
       n2.char.yaw = yaw + Math.PI;
       n2.char.vel.set(0, 0, 0);
@@ -287,7 +291,7 @@ test.describe.serial('Batch 3 combat & shooting', () => {
       const fx = Math.sin(yaw), fz = Math.cos(yaw);
       const px = g.player.pos.x, py = g.player.pos.y, pz = g.player.pos.z;
       const v = g.vehicles.spawn('sedan', px + fx * 8, pz + fz * 8, yaw + Math.PI / 2);
-      v.persistent = true;
+      v.persistent = true; (window as any).__b3cars.push(v);
       v.input.handbrake = true;
       v.input.throttle = 0;
       for (let i = 0; i < 30; i++) g.frame(1 / 60, false);
@@ -372,7 +376,7 @@ test.describe.serial('Batch 3 combat & shooting', () => {
       const T = g.renderer.camera.position.constructor;
       g.player.health = 100;
       const n = g.pop.spawn('gang', v.position.x + fx * 5.5, v.position.z + fz * 5.5, g.player.pos.y + 0.2);
-      n.persistent = true;
+      n.persistent = true; (window as any).__b3npcs.push(n);
       n.brain = 'scripted';
       n.arm('pistol', g.renderer.scene);
       n.char.vel.set(0, 0, 0);

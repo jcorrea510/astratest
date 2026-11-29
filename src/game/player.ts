@@ -15,7 +15,7 @@ import { RAPIER, groups, G_STATIC, G_VEHICLE } from '../core/physics';
 import {
   type CoverKind, type CoverMode, type CoverRayFn, type CoverRayHit, type CoverSurface, type CoverEdges,
   COVER_SEARCH_DIST, COVER_APPROACH_SPEED, COVER_SLIDE_SPEED, COVER_PEEK_OFFSET,
-  COVER_DETACH_AWAY, COVER_DETACH_TIME,
+  COVER_DETACH_AWAY, COVER_DETACH_TIME, COVER_LOW_TURN,
   findCoverSurface, probeCoverEdges, probeCoverSlide, findCoverToCover, coverOpenSide, coverMoveProjection,
 } from './cover';
 
@@ -844,7 +844,9 @@ export class PlayerController {
       c.faceTowards(camYaw, 18, dt);
       c.twist = wrapAngle(camYaw - c.yaw);
     } else {
-      const backYaw = Math.atan2(this.coverNx, this.coverNz) + openSide * 0.25;
+      // Back to the cover, turned toward the open side: crouched behind low cover the body turns about 60 degrees so it
+      // reads side-on (facing the camera, a crouch showed only the top of the head).
+      const backYaw = Math.atan2(this.coverNx, this.coverNz) + openSide * (this.coverKind === 'low' ? COVER_LOW_TURN : 0.25);
       c.faceTowards(backYaw, 14, dt);
       c.twist = 0;
     }

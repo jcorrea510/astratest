@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-11-29: Combat
+
+- Take cover (Q, or RB on a pad) behind walls, low walls and parked cars. Slide along it, aim to pop up or lean out,
+  fire without aiming to blind fire, hold cover and a direction to run to the next cover, and swap sides with T.
+  Rounds that would pass through your cover are stopped.
+- Aim assist for controller and touch (Settings > Input): Free, Assisted (partial) or Assisted (full). Aiming near a
+  threat snaps to their chest and a flick of the right stick moves to the next one. It never locks onto bystanders.
+- Number keys pick weapons by type (1 fists and melee, 2 pistols, 3 SMGs, 4 shotguns, 5 rifles, 6 scoped rifles,
+  7 heavy, 8 throwables); press again to cycle.
+- People you shoot stagger away from the hit, clutch the wound, limp after a leg hit, sometimes go down wounded and crawl,
+  and can drop their gun after an arm hit.
+- On a pad, Give orders moved from RB to D-pad down.
+
 ## 2026-11-28: On foot
 
 - Movement has weight: a jog takes half a second to build, a sprint about a second, and stopping from a sprint plants a

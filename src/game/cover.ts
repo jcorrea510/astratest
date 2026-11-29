@@ -20,6 +20,8 @@ export const COVER_EDGE_STEP = 0.58;
 export const COVER_PEEK_OFFSET = 0.56;
 export const COVER_DETACH_AWAY = 0.78;
 export const COVER_DETACH_TIME = 0.22;
+/** How far (rad) the body turns from facing straight out of low cover toward the open side, so a crouch reads side-on. */
+export const COVER_LOW_TURN = 1.05;
 export const BLIND_FIRE_SPREAD_MUL = 3.2;
 export const BLIND_FIRE_SPREAD_ADD = 0.085;
 

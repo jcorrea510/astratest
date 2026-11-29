@@ -31,7 +31,9 @@ Captured from the current build in software rendering; a real GPU looks the same
   Load-sensitive tyres, handbrake drifts, a gearbox, body roll and dive, deformable damage, breakable glass, wall
   scrapes with sparks, fire and explosions. Walk to the door, carjack, smash a window and hotwire.
 - **Combat:** 23 weapons (melee, pistols, SMGs, shotguns, rifles, a sniper, heavy weapons, grenades and molotovs) with
-  recoil, spread, hit zones, recorded gunshots, ragdolls and a weapon wheel that slows time.
+  recoil, spread, hit zones, recorded gunshots, ragdolls and a weapon wheel that slows time. Take cover behind walls and
+  cars, slide along it, peek and aim, blind fire, and run cover to cover. Aim assist (Free / Assisted partial / full) locks
+  onto threats on a controller or touch. Hit people stagger, clutch wounds, limp, drop their gun or go down wounded.
 - **Heat (0-5 stars):** police escalate from patrols to SWAT, FBI, a helicopter and finally the army with a tank. Cops
   flank, take cover and can arrest you.
 - **City life:** traffic that follows lanes and signals, changes lanes and pulls over for sirens; pedestrians who wait
@@ -53,14 +55,16 @@ Keyboard and mouse bindings can be changed in **Settings > Key Bindings**, gamep
 | Sprint | Left Shift | A |
 | Jump / handbrake | Space | X / RB |
 | Crouch / sneak (toggle) | C | L3 |
+| Take cover / leave cover (hold + direction: move to the next cover) | Q | RB |
 | Dodge roll | X (or jump while aiming) | LT + X |
 | Enter / exit vehicle | F | Y |
-| Interact / shop | E | Y or D-pad down |
+| Interact / shop | E | Y |
 | Reload | R | B |
 | Weapon wheel (hold) | Tab or Z | LB |
-| Give orders (hold) | G | RB |
+| Give orders (hold) | G | D-pad down |
 | Previous / next weapon | Mouse wheel | D-pad left / right |
-| Swap aiming shoulder | T | |
+| Weapon by type (press again to cycle) | 1 fists/melee, 2 pistols, 3 SMGs, 4 shotguns, 5 rifles, 6 scoped rifles, 7 heavy, 8 throwables | |
+| Swap aiming shoulder / cover side | T | |
 | Horn / headlights / radio (in a vehicle) | H / N / . | L3 / D-pad left / D-pad right |
 | Camera distance | B | B (in a vehicle) |
 | Look behind | V | R3 |
