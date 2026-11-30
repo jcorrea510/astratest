@@ -138,7 +138,17 @@ test('blood: spatter and pools appear, stay capped, and the Blood toggle turns t
     const g = (window as any).__game, n = (window as any).__n;
     n.brain = 'scripted'; n.char.vel.set(0, 0, 0);
     const out: any = {};
-    for (let i = 0; i < 4 && n.alive; i++) { g.input.tap('Mouse0'); for (let k = 0; k < 16; k++) { n.brain = 'scripted'; g.frame(1 / 60, false); } }
+    // Hit reactions (Batch 3) stagger, double over or floor a wounded target, so each shot re-aims at the chest like a
+    // player tracking them, and the shot frame's reaction roll is pinned to a stagger (a writhing body low on the
+    // ground could leave a fixed aim point shooting over it: 8 of 12 local runs left the target alive).
+    const T = g.renderer.camera.position.constructor, rnd = Math.random;
+    for (let i = 0; i < 4 && n.alive; i++) {
+      const p = n.char.human.spine.getWorldPosition(new T()), cam = g.renderer.camera.getWorldPosition(new T());
+      const d = new T(p.x - cam.x, p.y - cam.y, p.z - cam.z).normalize();
+      g.cam.pitch = Math.asin(d.y); g.cam.yaw = Math.atan2(-d.x, -d.z); g.cam.update(0, g.player.pos, 'aim'); g.frame(1 / 60, false);
+      Math.random = () => 0.9; g.input.tap('Mouse0'); g.frame(1 / 60, false); Math.random = rnd;
+      for (let k = 0; k < 15; k++) { n.brain = 'scripted'; g.frame(1 / 60, false); }
+    }
     out.dead = !n.alive; out.splats = g.blood.splatCount; out.wounds = g.blood.woundCount; out.poolsAfterKill = g.blood.poolCount;
     return out;
   });
