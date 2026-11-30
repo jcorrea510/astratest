@@ -201,6 +201,11 @@ test('traffic pulls out and passes a car abandoned in its lane', async ({ page }
     const at = (l: any, s: number) => { let i = 1; while (i < l.points.length - 1 && l.cum[i] < s) i++; const a = l.points[i - 1], b = l.points[i]; const t = (s - l.cum[i - 1]) / Math.max(1e-6, l.cum[i] - l.cum[i - 1]); return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, yaw: Math.atan2(b.x - a.x, b.z - a.z) }; };
     lanes.sort((a: any, b: any) => { const pa = at(a, 40), pb = at(b, 40); return Math.hypot(pa.x - g.player.pos.x, pa.z - g.player.pos.z) - Math.hypot(pb.x - g.player.pos.x, pb.z - g.player.pos.z); });
     const lane = lanes[0];
+    // step the player onto the nearest sidewalk corner: the start spot is random and could put them in this lane, where
+    // the car rightly waits for them (CI: stopped, unblocked, player 1.9 m away for all 45 s)
+    const st = at(lane, 8); let corner = g.city.pedNodes[0], cd = 1e9;
+    for (const n of g.city.pedNodes) { const d = Math.hypot(n.x - st.x, n.z - st.z); if (d < cd) { cd = d; corner = n; } }
+    g.player.place(corner.x, 0.3, corner.z, 0); g.player.vel.set(0, 0, 0);
     const block = at(lane, 45);
     const parked = g.vehicles.spawn('sedan', block.x, block.z, block.yaw); parked.persistent = true;
     for (const c of [...g.traffic.cars]) if (c.lane === lane) { g.traffic.cars.splice(g.traffic.cars.indexOf(c), 1); g.pop.remove(c.driver); g.vehicles.remove(c.v); }
@@ -229,17 +234,18 @@ test('beach stunt ramps pay when hit from Coastal Drive', async ({ page }) => {
   await boot(page);
   await quietStreets(page); // a scripted drive: no traffic in the way of the run-up
   const res = await page.evaluate(() => {
-    const g = (window as any).__game; const out: number[] = [];
+    const g = (window as any).__game; const out: number[] = [], diag: any[] = [];
     const ROAD_Z = 913.5, RAMP_Z = 921.5; // eastbound lane of Coastal Drive (the last street, z 910) and the promenade ramps
     for (const rx of [0, 200]) { // Promenade hop, Strand flyer
       if (g.playerVehicle) { const o = g.playerVehicle; g.exitVehicle(true); g.vehicles.remove(o); }
       const x0 = Math.max(rx - 160, -155); g.player.place(x0, 0.3, ROAD_Z, 0); // full-speed run-up; the drive starts at x -165 (river west of it)
       const v = g.vehicles.spawn('sedan', x0, ROAD_Z, Math.PI / 2); v.persistent = true; g.seatPlayer(v);
       for (let i = 0; i < 9; i++) g.frame(1 / 30, false);
-      const m0 = g.money; g.input.press('KeyW'); let flown = false, landed = false;
+      const m0 = g.money; g.input.press('KeyW'); let flown = false, landed = false, lipSpeed = 0, lipZ = 0, maxY = 0;
       for (let s = 0; s < 600; s++) {
         const q = v.position, f = v.phys.forward();
-        if (!v.phys.grounded && q.x > rx - 4) flown = true;
+        if (!v.phys.grounded && q.x > rx - 4) { if (!flown) { lipSpeed = v.speed; lipZ = q.z; } flown = true; }
+        maxY = Math.max(maxY, q.y);
         if (flown && v.phys.grounded) landed = true;
         g.input.release('KeyA'); g.input.release('KeyD');
         if (landed) { g.input.release('KeyW'); g.input.press('KeyS'); if (Math.abs(v.speed) < 0.5) break; } // brake on the sand, short of the sea
@@ -254,10 +260,13 @@ test('beach stunt ramps pay when hit from Coastal Drive', async ({ page }) => {
       for (const k of ['KeyW', 'KeyA', 'KeyD', 'KeyS']) g.input.release(k);
       for (let s = 0; s < 60; s++) g.frame(1 / 30, false);
       out.push(g.money - m0, v.flooded || v.destroyed ? 1 : 0);
+      // a failure used to say only "paid 0": log how the jump went (take-off speed and line, height, where it stopped)
+      diag.push({ rx, flown, landed, lipSpeed: +lipSpeed.toFixed(1), lipZ: +lipZ.toFixed(1), maxY: +maxY.toFixed(1), end: [+v.position.x.toFixed(1), +v.position.z.toFixed(1)], health: Math.round(v.health), heat: g.police.heat });
     }
-    return out;
+    return { out, diag };
   });
-  expect(res).toEqual([300, 0, 300, 0]); // paid, and the car is still dry and in one piece
+  console.log('STUNT', JSON.stringify(res.diag));
+  expect(res.out, JSON.stringify(res.diag)).toEqual([300, 0, 300, 0]); // paid, and the car is still dry and in one piece
   clean(p);
 });
 
