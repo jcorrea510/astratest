@@ -175,6 +175,9 @@ export class Combat {
   onDisarm: ((victim: Character, from: Character) => void) | null = null;
   /** S5: returns true when `c` is an NPC currently holding a weapon (for arm-hit disarm). */
   isArmed: ((c: Character) => boolean) | null = null;
+  /** S5: the [0, 1) dice for hit reactions (stagger / clutch / go down wounded / drop the gun). Browser tests pin it so a
+   *  scripted target stays on its feet (a downed body put a leg in front of the chest aim on the next shot). */
+  reactionRoll: () => number = Math.random;
   private hitReactOut = makeHitReactionOut();
   private hitReactIn: HitReactionInput = {
     zone: 'torso', damage: 0, healthAfter: 0, maxHealth: 100, knockback: 0,
@@ -571,7 +574,7 @@ export class Combat {
       inp.knockback = w.knockback; inp.shotDirX = dir.x; inp.shotDirZ = dir.z; inp.victimYaw = c.yaw;
       inp.armed = !c.isPlayer && (this.isArmed?.(c) ?? false);
       inp.alreadyDown = c.downT > 0 || c.woundedT > 0;
-      inp.isPlayer = c.isPlayer; inp.roll = Math.random(); inp.disarmRoll = Math.random();
+      inp.isPlayer = c.isPlayer; inp.roll = this.reactionRoll(); inp.disarmRoll = this.reactionRoll();
       const react = planHitReaction(inp, this.hitReactOut);
       c.applyHitReaction(react);
       if (zone === 'leg') { c.vel.x *= 0.35; c.vel.z *= 0.35; }

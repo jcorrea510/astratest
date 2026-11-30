@@ -15,7 +15,9 @@ export function watch(page: Page): Problems {
 export async function boot(page: Page, query = '') {
   await page.goto(`./?autostart=1${query}`);
   await page.waitForFunction(() => !!(window as unknown as { __meridian?: unknown }).__meridian, null, { timeout: 180_000 });
-  await page.evaluate(() => { const g = (window as any).__game; g.stop(); });
+  // hit reactions roll dice (stagger, clutch, go down wounded, drop the gun); scripted fights need a target that stays up,
+  // so tests get a fixed roll: a stagger or clutch, never a fall or a disarm (combat-batch3 covers the rest)
+  await page.evaluate(() => { const g = (window as any).__game; g.stop(); g.combat.reactionRoll = () => 0.9; });
 }
 /** Advances the game by `seconds` of game time without rendering (fast), optionally holding keys. */
 export async function step(page: Page, seconds: number, opts: { hold?: string[]; render?: boolean; dt?: number } = {}) {
